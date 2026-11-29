@@ -19,7 +19,7 @@ final class WebController: NSObject {
         config.websiteDataStore = .default()
         if let url = Bundle.main.url(forResource: "NativeBridge", withExtension: "js"),
            let source = try? String(contentsOf: url, encoding: .utf8) {
-            let prelude = "window.__weaveMacAccent = '\(Self.accentHex())';\n"
+            let prelude = "window.__weaveMacAccent = '\(Self.accentHex())';\nwindow.__weaveNativeVersion = '\(AppVersion.display)';\n"
             config.userContentController.addUserScript(
                 WKUserScript(source: prelude + source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }

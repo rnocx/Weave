@@ -17,5 +17,18 @@ for config in Debug Release; do
     for file in index.html weave.css weave.js; do
         cmp "$root/$file" "$resources/$file"
     done
+    python3 - "$root/VERSION" "$resources/../Info.plist" "$config" <<'PYCODE'
+import plistlib
+from pathlib import Path
+import sys
+version = Path(sys.argv[1]).read_text().strip()
+with open(sys.argv[2], 'rb') as source:
+    info = plistlib.load(source)
+assert info['CFBundleShortVersionString'] == version, info
+assert info['CFBundleVersion'] == version, info
+expected = 'development' if sys.argv[3] == 'Debug' else version
+assert info['WeaveDisplayVersion'] == expected, info
+print('Native ' + sys.argv[3] + ' display version: ' + expected)
+PYCODE
     printf '%s\n' "macOS $config build passed; bundled web files match the current source."
 done

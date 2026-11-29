@@ -9,6 +9,11 @@ struct WeaveApp: App {
     var body: some Scene {
         Settings { EmptyView() }
             .commands {
+                CommandGroup(replacing: .appInfo) {
+                    Button("About Weave") {
+                        NSApp.orderFrontStandardAboutPanel(options: [.applicationVersion: AppVersion.display, .version: ""])
+                    }
+                }
                 // ⌘, opens Weave's own settings, not an empty system window.
                 CommandGroup(replacing: .appSettings) {
                     Button("Settings…") { web.action("settings") }.keyboardShortcut(",")
@@ -59,5 +64,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         MainWindow.shared.show()
         return false
+    }
+}
+
+/// Shared by the native About panel and the web app's version display.
+enum AppVersion {
+    static var display: String {
+        #if DEBUG
+        return "development"
+        #else
+        return Bundle.main.object(forInfoDictionaryKey: "WeaveDisplayVersion") as? String ?? "development"
+        #endif
     }
 }

@@ -146,6 +146,14 @@ if (deploymentConfig) {
     throw new Error('Invalid weave-config JSON');
   }
 }
+// Native hosts supply their build version before this script runs. Debug
+// builds can read live web files while still identifying as development.
+const nativeVersion = window.__weaveNativeVersion;
+if (typeof nativeVersion === 'string' && /^(development|\d+\.\d+\.\d+)$/.test(nativeVersion)) {
+  CONFIG.version = nativeVersion;
+  const versionMeta = document.querySelector('meta[name="weave-version"]');
+  if (versionMeta) versionMeta.content = nativeVersion;
+}
 // Public mode: no upload default (nobody uploads to the host's server unless
 // they pick a service themselves) and no guessed relay address.
 const PUBLIC = CONFIG.mode === 'public';

@@ -8,11 +8,15 @@ options:
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
+  preGenCommand: python3 ../tools/macos-version.py
+configFiles:
+  Debug: build/Version.xcconfig
+  Release: build/Version.xcconfig
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "$(WEAVE_RELEASE_VERSION)"
+    CURRENT_PROJECT_VERSION: "$(WEAVE_RELEASE_VERSION)"
     CODE_SIGN_STYLE: Automatic
     CODE_SIGN_IDENTITY: "-"          # ad-hoc: runs on this Mac. Set DEVELOPMENT_TEAM to sign for distribution.
     ENABLE_HARDENED_RUNTIME: YES
@@ -36,6 +40,9 @@ targets:
     info:
       path: Weave/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WeaveDisplayVersion: $(WEAVE_DISPLAY_VERSION)
         CFBundleDisplayName: Weave
         CFBundleName: Weave
         LSMinimumSystemVersion: "14.0"
@@ -54,12 +61,17 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
       configs:
         Debug:
+          WEAVE_DISPLAY_VERSION: development
           WEAVE_DEV_WEB_ROOT: $(SRCROOT)/..
           CODE_SIGN_ENTITLEMENTS: Weave/Weave-Debug.entitlements   # not sandboxed, so it can read ../
         Release:
+          WEAVE_DISPLAY_VERSION: $(MARKETING_VERSION)
           WEAVE_DEV_WEB_ROOT: ""
           CODE_SIGN_ENTITLEMENTS: Weave/Weave-Release.entitlements # sandboxed
     preBuildScripts:
       - name: Build shared web app
-        script: python3 "$SRCROOT/../tools/build-web.py"
+        script: |
+          set -eu
+          python3 "$SRCROOT/../tools/macos-version.py" --check
+          python3 "$SRCROOT/../tools/build-web.py"
         basedOnDependencyAnalysis: false
