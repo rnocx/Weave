@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build the public site into deploy/dist/: the three app files with
 # CONFIG.mode set to 'public' and no Jirafeau default, plus weave.zip (the
-# same files, for people who want to host Weave themselves or open it locally).
+# self-contained app, for self-hosting or local opening).
 # Usage: deploy/build-public.sh [source-url]
 set -eu
 cd "$(dirname "$0")/.."
@@ -34,8 +34,8 @@ if [ -n "$src_url" ]; then
   esc=$(printf '%s' "$src_url" | sed 's/[|&\\]/\\&/g')
   edit "$js" "s|^\(  sourceUrl: \)'[^']*'|\1'$esc'|" "^  sourceUrl: '"
 fi
-# Keep personal deployment addresses out of the downloadable documentation.
-sed 's|https://files.interdo.me/|https://files.example.com/|g' README.md > "$out/zip/weave/README.md"
+# The download has its own instructions for the editable HTML configuration.
+sed "s/@VERSION@/$version/g" deploy/README-download.md > "$out/zip/weave/README.md"
 
 # The hosted copy also links to the zip.
 cp "$out/zip/weave/index.html" "$out/zip/weave/weave.css" "$out/zip/weave/weave.js" "$out/"

@@ -74,6 +74,8 @@ async function main() {
     await page.evaluate(() => { compat.reset({ lines: [compat.line(10), compat.line(30)], last_read_line_id: 20 }); renderMessages(); });
     assert.equal(await page.locator('#msgs .marker').evaluate(el => el.nextElementSibling.dataset.id), '30', 'missing read-marker line still places New before the next unread message');
     assert.deepEqual(await page.evaluate(() => ['@+', '~@+', '+', '', '%+'].map(prefix => nickRank({ prefix }))), [2, 0, 4, 5, 3]);
+    // History layout can still emit a scroll event that closes open popovers.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.evaluate(() => {
       const b = activeBuf(); b.lv = { plugin: 'irc', type: 'channel', nick: 'me' };
       b.nicks.set('me', { name: 'me', prefix: '@+' });

@@ -128,6 +128,24 @@ const CONFIG = {
   downloadUrl: '',                           // public mode: link to a zip of the app, for self-hosting
   sourceUrl: 'https://github.com/rnocx/Weave',                             // public mode: link to the source code
 };
+// The single-file download keeps editable data outside its hashed script.
+const deploymentConfig = document.getElementById('weave-config');
+if (deploymentConfig) {
+  try {
+    const overrides = JSON.parse(deploymentConfig.textContent);
+    const allowed = ['mode', 'uploadBackend', 'uploadUrl', 'uploadTime', 'downloadUrl', 'sourceUrl'];
+    if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides) ||
+        Object.entries(overrides).some(([key, value]) => !allowed.includes(key) || typeof value !== 'string') ||
+        ('mode' in overrides && !['personal', 'public'].includes(overrides.mode)) ||
+        ('uploadBackend' in overrides && !['off', 'jirafeau', 'litterbox', 'tmpfiles', 'filebin'].includes(overrides.uploadBackend))) {
+      throw new Error('Invalid deployment settings');
+    }
+    Object.assign(CONFIG, overrides);
+  } catch {
+    document.body.textContent = 'Invalid Weave configuration. Check the weave-config JSON block in index.html. Use mode "personal" or "public"; the version is set by the release build.';
+    throw new Error('Invalid weave-config JSON');
+  }
+}
 // Public mode: no upload default (nobody uploads to the host's server unless
 // they pick a service themselves) and no guessed relay address.
 const PUBLIC = CONFIG.mode === 'public';
