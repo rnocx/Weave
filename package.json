@@ -1,0 +1,12 @@
+{
+  "name": "weave-development",
+  "private": true,
+  "scripts": {
+    "build": "python3 tools/build-web.py",
+    "test": "python3 tools/run-checks.py",
+    "test:relays": "python3 tools/test-weechat.py",
+    "test:macos": "sh tools/check-macos.sh"
+  },
+  "engines": { "node": ">=22" },
+  "devDependencies": { "playwright": "1.65.1" }
+}

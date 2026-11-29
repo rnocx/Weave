@@ -5,6 +5,7 @@
 # Usage: deploy/build-public.sh [source-url]
 set -eu
 cd "$(dirname "$0")/.."
+python3 tools/build-web.py
 out=deploy/dist
 src_url=${1:-}
 version=$(cat VERSION)

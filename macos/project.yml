@@ -59,3 +59,7 @@ targets:
         Release:
           WEAVE_DEV_WEB_ROOT: ""
           CODE_SIGN_ENTITLEMENTS: Weave/Weave-Release.entitlements # sandboxed
+    preBuildScripts:
+      - name: Build shared web app
+        script: python3 "$SRCROOT/../tools/build-web.py"
+        basedOnDependencyAnalysis: false

@@ -7,6 +7,11 @@ A self-contained web client for [WeeChat](https://weechat.org/)'s **API relay**
 `weave.css` and `weave.js` — with no build step, no dependencies, and no
 external requests.
 
+For development, JavaScript is split by responsibility under [`src/`](src/README.md).
+`python3 tools/build-web.py` generates the committed `weave.js`; browser use
+still needs no build step. See [development checks](docs/development.md) for
+the macOS build checks and tests against the latest stable WeeChat and `main`.
+
 ![Weave in dark mode: sidebar grouped by server, a channel with a highlighted mention, and the member list](docs/screenshots/dark.png)
 
 <table>
@@ -130,11 +135,25 @@ external requests.
   drop, or paste a screenshot, and the link goes into your message
   (see [File uploads](#file-uploads))
 - Optional inline image and video previews (off, on click, or automatic)
-- Themes: system, light or dark; 7 accent colours; sans or mono font; four text
-  sizes; comfortable or compact density; 12/24h clock
+- Themes: system, light or dark; 7 accent colours; sans or mono font; text-size
+  slider from 10–20 px; comfortable or compact density across chat, buffers and
+  members; 12/24h clock
 - Works on phones (portrait and landscape): see [On phones](#on-phones)
 
 ## WeeChat setup
+
+Weave's IRCop moderation button appears when WeeChat reports your own user
+mode `+o` on the selected network. Channel operator status (`@`) does not enable
+it. The UnrealIRCd tools provide WHOIS, KILL, temporary GLINE and GLINE removal.
+Moderation commands show the exact command for confirmation and recheck oper
+status before sending; the IRC server enforces your oper account's privileges.
+Detection uses WeeChat's live server state and works with 4.10.5 and development
+relays. No IRC server configuration or oper credentials are changed by Weave.
+
+WHOIS requested through Weave, from a member menu or `/whois`, also appears in
+the originating buffer. Results remain there if you switch buffers while the
+query runs. They are local to the running app; WeeChat's normal routing and
+server history stay intact, including for other clients.
 
 Requires **WeeChat 4.3 or newer**. The API relay was introduced in WeeChat 4.3;
 earlier versions are not supported.
@@ -170,6 +189,10 @@ It's three static files; keep them together in one folder. Pick one:
   needs `weave.css` and `weave.js` beside it. A file preview that disables
   JavaScript cannot run Weave; use the hosted app in that case. Local-file
   relay authentication and uploads remain subject to browser security rules.
+  If the hosted app connects but the download does not, expand **Connection
+  details** after trying Connect and copy its text. It reports the page scheme,
+  secure-context and crypto support, and login stages; relay addresses,
+  passwords and TOTP codes are omitted.
 - **Serve it locally**: `python3 -m http.server 8080`, then open
   <http://localhost:8080>.
 - **Host it behind your web server** (recommended). Serve the folder and
@@ -345,7 +368,8 @@ right away). Four services are supported; pick one under
 The public services need no account, and anyone with a link can download the
 file until it expires. Don't use them for anything private.
 
-The default service is set in the `CONFIG` block near the top of `weave.js`; each
+The default service is set in the `CONFIG` block in `src/core.js` (regenerate
+`weave.js` after editing). In a downloaded bundle, edit `weave.js` directly; each
 user can change it in Settings:
 
 ```js
@@ -631,3 +655,25 @@ relay requires TOTP. It does not advertise WebSocket TOTP support or proxy
 translation. Headers such as `Server` or `Via` cannot establish that the
 required translation is configured, so Weave doesn't try to detect proxies to
 choose how to send the code.
+
+### Composer and notification preferences
+
+Settings → Behaviour includes “Show only unread”, repeated-link warnings,
+notification sounds and terminal input shortcuts. The unread-only view is off by
+default, keeps the current buffer visible and hides read buffers, including muted
+channels without unread counts. It preserves the saved sidebar order.
+The “Mark all as read” button appears when the total unread count exceeds 5,000.
+Link warnings check loaded messages in the current buffer; they do not search
+older history or fetch links. Warnings are enabled by default. Sound and terminal
+shortcuts are off by default.
+
+Before sending multiple lines, Weave shows a preview. You can send separate
+messages, join the lines into one message, upload an encrypted paste to the
+configured PrivateBin host, or keep editing. Nothing is uploaded until you choose
+that action. Buffers that accept multiline input also show the preview, with an
+additional choice to send the text as a native multiline message.
+
+Terminal shortcuts apply only in the composer: Ctrl+A/E move to the beginning/end
+of the current line, Ctrl+U/K delete to the beginning/end, and Ctrl+W deletes the
+previous word. Notification sounds need a user interaction first and may remain
+silent when a phone suspends the app.

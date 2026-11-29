@@ -17,13 +17,18 @@ open Weave.xcodeproj       # then ⌘R
 xcodebuild -project Weave.xcodeproj -scheme Weave -configuration Debug -derivedDataPath build build
 ```
 
+The target regenerates the shared `weave.js` from `src/` before building.
+Python 3 is required. To check both configurations and verify their bundled web
+resources, run `sh tools/check-macos.sh` from the repository root.
+
 ## Working on both at once
 
 - **Debug builds load the web files straight from the repo root**, not from the
-  bundle. Edit `weave.js` / `weave.css` / `index.html`, then press **⌘R** in the
-  app (or reload the browser tab): no rebuild. Debug is unsandboxed to allow this.
+  bundle. Edit `src/` and run `python3 tools/build-web.py`, or edit `weave.css` /
+  `index.html`, then press **⌘R** in the app (or reload the browser tab).
+  No native rebuild is needed. Debug is unsandboxed to allow this.
 - **Release builds bundle the three files** and are sandboxed.
-- `deploy/build-public.sh` is unaffected: it only touches the three web files,
+- `deploy/build-public.sh` regenerates the JavaScript and packages the three web files,
   and `macos/` is not part of `weave.zip`.
 - The web app must keep working in a plain browser. Native features are added
   from outside it (`Weave/NativeBridge.js` is injected at page start), so

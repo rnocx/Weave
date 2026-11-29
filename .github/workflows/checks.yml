@@ -1,0 +1,63 @@
+name: Compatibility checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chrome
+      - run: npm test
+
+  relay:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [stable, main]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chrome
+      - name: Install WeeChat build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake pkg-config gettext libncurses-dev \
+            libcurl4-gnutls-dev libgcrypt20-dev libgnutls28-dev zlib1g-dev \
+            libzstd-dev libcjson-dev
+      - run: python3 tools/test-weechat.py --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relay-${{ matrix.target }}
+          include-hidden-files: true
+          path: |
+            .cache/relay-tests/results.json
+            .cache/relay-tests/*-test.log
+            .cache/relay-tests/*/build.log
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: sh tools/check-macos.sh

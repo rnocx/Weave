@@ -110,6 +110,7 @@ async function main() {
     await command(core.id, '/set irc.look.smart_filter on');
     if (!modern) await page.evaluate(() => readSmartFilter());
     await page.waitForFunction(() => S.smartFilter === true);
+    await require('./irc-tools-live-fixture.cjs')(page, request, core);
     assert.deepEqual(errors, []);
     console.log(`Live WeeChat ${version.weechat_version} / API ${version.relay_api_version}: hashed login, history paging${modern ? ', counts and filter events' : ', stable fallbacks'}, and global option changes passed.`);
   } finally {

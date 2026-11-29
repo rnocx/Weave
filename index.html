@@ -65,7 +65,12 @@
       </details>
       <div id="cError" class="alert" role="alert" hidden></div>
       <button class="btn primary block" id="cSubmit" type="submit">Connect</button>
+      <p class="hint" id="cConnectStage" role="status" hidden></p>
       <p class="hint" id="cNetworkHint" role="status" hidden>If your browser asks to find devices on your local network, choose Allow so Weave can reach your relay. Waiting for your response…</p>
+      <details class="adv" id="connectionDiagnostics">
+        <summary><svg class="i" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>Connection details</summary>
+        <div class="adv-body"><pre id="connectionDetails" class="connection-details">JavaScript has not initialized. If this text stays unchanged, the browser has not started Weave's script.</pre><button type="button" class="btn sm" id="btnCopyConnectionDetails">Copy details</button><small class="hint" id="connectionCopyStatus"></small></div>
+      </details>
       <p class="hint" id="cPrivacy" hidden>Your settings and password stay in this browser. This site only delivers the app: it stores nothing and never sees your chat.</p>
     </form>
     <!-- Public mode: relay-owner checklist (the origin command is filled in by weave.js). -->
@@ -113,6 +118,7 @@
         <div class="tb-topic" id="tbTopic" title="Click to expand"></div>
       </div>
       <div class="tb-actions">
+        <button class="icon-btn" id="btnModeration" type="button" title="IRC operator moderation (UnrealIRCd)" aria-label="IRC operator moderation" hidden><svg class="i" data-i="ban"></svg></button>
         <button class="icon-btn" id="btnSearch" type="button" title="Search this buffer (Ctrl+F)"><svg class="i" data-i="search"></svg></button>
         <button class="icon-btn" id="btnFilter" type="button" title="Toggle all WeeChat filters in this buffer"></button>
         <button class="pill-btn" id="btnMembers" type="button" title="Members"><svg class="i i-sm" data-i="users"></svg><span id="memberCount"></span></button>
@@ -214,6 +220,32 @@
   </div>
 </dialog>
 
+<dialog id="moderationDlg" aria-label="IRC operator moderation">
+  <form class="dlg" id="moderationForm">
+    <div class="dlg-h"><h2>IRC operator moderation</h2><button class="icon-btn" type="button" data-close title="Close"><svg class="i" data-i="x"></svg></button></div>
+    <div class="dlg-b moderation-body">
+      <b id="modNetwork"></b>
+      <p class="hint">UnrealIRCd tools. The server decides which commands your oper account may use. Replies appear in the network's server buffer; WHOIS also appears in the buffer where you requested it.</p>
+      <label class="field"><span>Action</span><select id="modAction"><option value="whois">WHOIS — user information</option><option value="kill">KILL — disconnect a user</option><option value="gline">GLINE — temporary network-wide ban</option><option value="ungline">Remove a GLINE</option></select></label>
+      <label class="field"><span id="modTargetLabel">Nickname</span><input id="modTarget" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+      <label class="field" id="modDurationField" hidden><span>Duration</span><input id="modDuration" value="1h" placeholder="30m, 1h or 1d" autocomplete="off"></label>
+      <label class="field" id="modReasonField" hidden><span>Reason</span><input id="modReason" autocomplete="off"></label>
+      <pre id="modPreview" class="moderation-preview" hidden></pre>
+      <div id="modError" class="alert" role="alert" hidden></div>
+      <button type="submit" id="modSubmit" class="btn primary">Review command</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="composerReviewDlg" aria-labelledby="composerReviewTitle">
+  <div class="dlg">
+    <div class="dlg-h"><h2 id="composerReviewTitle">Review message</h2><button class="icon-btn" type="button" data-review="cancel" aria-label="Cancel"><svg class="i" data-i="x"></svg></button></div>
+    <div class="dlg-b"><p id="composerReviewNote"></p><pre id="composerReviewPreview" class="composer-review-preview"></pre>
+      <div class="composer-review-actions"><button class="btn" type="button" data-review="cancel">Keep editing</button><button class="btn" type="button" data-review="upload" hidden>Upload encrypted paste</button><button class="btn" type="button" data-review="join" hidden>Join into one message</button><button class="btn" type="button" data-review="separate" hidden>Send separate lines</button><button class="btn primary" type="button" data-review="send">Send</button></div>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="settingsDlg" aria-label="Settings">
   <div class="dlg">
     <div class="dlg-h"><h2>Settings</h2><button class="icon-btn" type="button" data-close title="Close"><svg class="i" data-i="x"></svg></button></div>
@@ -226,8 +258,8 @@
         <div class="set-row"><div class="lbl"><b>Accent</b></div><div class="swatches" id="swatches"></div></div>
         <div class="set-row"><div class="lbl"><b>Chat font</b></div>
           <div class="seg" data-setting="font"><button data-v="sans">Sans</button><button data-v="mono">Mono</button></div></div>
-        <div class="set-row"><div class="lbl"><b>Text size</b></div>
-          <div class="seg" data-setting="fontSize"><button data-v="13">S</button><button data-v="14">M</button><button data-v="15">L</button><button data-v="16">XL</button></div></div>
+        <div class="set-row"><div class="lbl"><b><label for="fontSize">Text size</label></b></div>
+          <div class="font-size-control"><input type="range" id="fontSize" data-setting="fontSize" min="10" max="20" step="1" value="14"><output id="fontSizeValue" for="fontSize">14 px</output></div></div>
         <div class="set-row"><div class="lbl"><b>Density</b></div>
           <div class="seg" data-setting="density"><button data-v="comfortable">Comfortable</button><button data-v="compact">Compact</button></div></div>
         <div class="set-row"><div class="lbl"><b>Clock</b></div>
@@ -248,6 +280,10 @@
           <label class="switch"><input type="checkbox" data-setting="nicklist"><span class="sw"></span></label></div>
       </div>
       <div class="set-sec"><h3>Behaviour</h3>
+        <div class="set-row"><div class="lbl"><b>Show only unread</b><small>Keep the current buffer visible. Hides read buffers, including muted channels without unread counts. Only affects this device.</small></div><label class="switch"><input type="checkbox" data-setting="unreadOnly" aria-label="Show only unread"><span class="sw"></span></label></div>
+        <div class="set-row"><div class="lbl"><b>Warn about repeated links</b><small>Check links against messages already loaded in this buffer.</small></div><label class="switch"><input type="checkbox" data-setting="warnDuplicateLinks" aria-label="Warn about repeated links"><span class="sw"></span></label></div>
+        <div class="set-row"><div class="lbl"><b>Notification sound</b><small>A short tone for mentions and private messages while Weave is running. Requires a tap or keypress first; phone background playback may be limited.</small></div><label class="switch"><input type="checkbox" data-setting="notificationSound" aria-label="Notification sound"><span class="sw"></span></label></div>
+        <div class="set-row"><div class="lbl"><b>Terminal input shortcuts</b><small>Ctrl+A/E move to the start/end of the line. Ctrl+U/K/W delete text. Overrides browser shortcuts in the message box.</small></div><label class="switch"><input type="checkbox" data-setting="terminalKeys" aria-label="Terminal input shortcuts"><span class="sw"></span></label></div>
         <div class="set-row"><div class="lbl"><b>Desktop notifications</b><small>On highlights and private messages</small></div>
           <label class="switch"><input type="checkbox" data-setting="notify"><span class="sw"></span></label></div>
         <div class="set-row"><div class="lbl"><b>Typing notifications</b><small>Shows who is typing and lets others see when you are. Requires WeeChat 5.0.0 (currently a development build) with relay typing support, and an IRC server that supports typing notifications.</small></div>

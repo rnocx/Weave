@@ -9,6 +9,7 @@ html.native-mac {
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   --radius-sm: 7px;
+  --buffer-row-height: 28px;
 }
 html.native-mac.mac-fs { --mac-top: 0px; }
 
@@ -31,7 +32,7 @@ html.native-mac .search-btn:hover { background: color-mix(in srgb, var(--text) 1
 html.native-mac .side-foot { border-top-color: var(--border); }
 
 /* Selection like a macOS source list. */
-html.native-mac .buf { border-radius: 6px; height: 28px; }
+html.native-mac .buf { border-radius: 6px; }
 html.native-mac .buf.active { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 
 /* Chat area stays solid. */

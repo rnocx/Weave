@@ -88,6 +88,7 @@ async function main() {
     await page.evaluate(() => {
       const b = compat.reset({ lines: [compat.line(599), compat.line(600)], lines_count: 600, lines_filtered: 300 });
       b.lazy = false; b.filterEnabled = true;
+      b.loadingMore = true; // Isolate filter refreshes from automatic scroll pagination.
       compat.hold = true;
       handleEvent({ event_name: 'buffer_lines_filtered', buffer_id: 1, body: compat.raw });
     });

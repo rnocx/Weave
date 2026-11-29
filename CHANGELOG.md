@@ -4,6 +4,40 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. The Mac app has its own version.
 
+## 1.2.5 — 2026-11-29
+
+### Added
+- Connection details show the page scheme, crypto availability and login stages,
+  with copy controls that omit relay addresses and credentials.
+- UnrealIRCd moderation tools gated by your own per-network user mode `+o`,
+  with WHOIS, KILL, temporary GLINE and GLINE removal. Commands are reviewed
+  and operator status is checked again before sending.
+- WHOIS replies appear in their originating Weave buffer as well as WeeChat's
+  configured destination, without changing global reply routing.
+- Optional “Show only unread” view in Settings, keeping the current buffer visible.
+- Repeated-link review against loaded buffer history, with a setting to disable it.
+- Optional notification tone and terminal-style editing shortcuts for the composer.
+- Multiline message preview with separate-line, joined-message and encrypted-paste
+  choices. Buffers with native multiline support also offer that sending mode.
+- Repeatable checks against the latest stable WeeChat release and upstream `main`,
+  plus browser tests and macOS Debug/Release builds in CI.
+
+### Changed
+- Compact density tightens buffer and member rows and the gaps between groups,
+  including the macOS sidebar. Phone rows keep larger touch targets.
+- Replace the four text-size buttons with a live 10–20 pixel slider, affecting
+  chat, buffer and member lists. Existing saved sizes are preserved.
+- Fit the chat nick column to displayed names, capped at 160 pixels, and size the
+  timestamp column for the selected text size and clock format.
+- Show the sidebar’s “Mark all as read” button only above 5,000 unread messages.
+- Split maintained JavaScript into files under `src/`, with a deterministic
+  generator for the shared `weave.js`. Deployment and Xcode builds regenerate it.
+
+### Fixed
+- Keep long clipboard pastes in the composer instead of uploading automatically.
+  Sending opens the multiline review, including buffers with native multiline
+  support; PrivateBin uploads require an explicit choice.
+
 ## 1.2.4 — 2026-11-28
 
 ### Added

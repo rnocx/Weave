@@ -1,0 +1,77 @@
+'use strict';
+const assert = require('node:assert/strict');
+const net = require('node:net');
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+module.exports = async function checkIrcTools(page, request, core) {
+  const sockets = new Set();
+  let current, nick = 'weave-test';
+  const server = net.createServer(socket => {
+    sockets.add(socket); current = socket;
+    socket.on('close', () => sockets.delete(socket));
+    let input = '', user = false, caps = false, welcomed = false;
+    const reply = line => socket.write(line + '\r\n');
+    const welcome = () => {
+      if (!user || caps || welcomed) return;
+      welcomed = true;
+      reply(`:irc.test 001 ${nick} :Welcome to the local test network`);
+      reply(`:irc.test 004 ${nick} irc.test UnrealIRCd-6.2 io nt`);
+      reply(`:irc.test 005 ${nick} NETWORK=WeaveTest CHANTYPES=# PREFIX=(ov)@+ CASEMAPPING=rfc1459 :are supported`);
+      reply(`:${nick}!test@localhost MODE ${nick} :+i`);
+      reply(`:irc.test 376 ${nick} :End of MOTD`);
+    };
+    socket.on('data', chunk => {
+      input += chunk;
+      while (input.includes('\n')) {
+        const pos = input.indexOf('\n'), line = input.slice(0, pos).trim(); input = input.slice(pos + 1);
+        const parts = line.split(' '), command = parts[0].toUpperCase();
+        if (command === 'CAP' && parts[1] === 'LS') { caps = true; reply(':irc.test CAP * LS :'); }
+        if (command === 'CAP' && parts[1] === 'END') { caps = false; welcome(); }
+        if (command === 'NICK') nick = parts[1].replace(/^:/, '');
+        if (command === 'USER') { user = true; welcome(); }
+        if (command === 'PING') reply(':irc.test PONG ' + parts.slice(1).join(' '));
+        if (command === 'JOIN') {
+          const channel = parts[1];
+          reply(`:${nick}!test@localhost JOIN :${channel}`);
+          reply(`:irc.test 353 ${nick} = ${channel} :@${nick} alice`);
+          reply(`:irc.test 366 ${nick} ${channel} :End of NAMES`);
+        }
+        if (command === 'WHOIS') {
+          const peer = parts.at(-1);
+          reply(`:irc.test 311 ${nick} ${peer} alice host.example * :Alice Example`);
+          reply(`:irc.test 312 ${nick} ${peer} irc.test :Local test server`);
+          reply(`:irc.test 318 ${nick} ${peer} :End of WHOIS`);
+        }
+      }
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const command = async text => { await request('POST', '/api/input', { buffer_id: core.id, command: text }); await sleep(100); };
+  try {
+    await command('/server add weave-tools 127.0.0.1/' + server.address().port + ' -notls');
+    await command('/set irc.server.weave-tools.nicks weave-test');
+    await command('/connect weave-tools');
+    await page.waitForFunction(() => [...S.buffers.values()].some(b => b.lv.server === 'weave-tools' && b.lv.nick === 'weave-test'));
+    const buffers = (await request('GET', '/api/buffers?lines=0')).body;
+    const network = buffers.find(b => b.local_variables?.server === 'weave-tools' && b.local_variables.type === 'server');
+    assert.ok(network);
+    await request('POST', '/api/input', { buffer_id: network.id, command: '/join #tools' });
+    await page.waitForFunction(() => [...S.buffers.values()].some(b => b.lv.server === 'weave-tools' && b.lv.type === 'channel'));
+    await page.evaluate(() => activate([...S.buffers.values()].find(b => b.lv.server === 'weave-tools' && b.lv.type === 'channel').id));
+    await page.evaluate(() => readOperatorStatus());
+    assert.equal(await page.locator('#btnModeration').isHidden(), true, 'channel @ does not grant operator tools');
+    current.write(`:${nick}!test@localhost MODE ${nick} :+o\r\n`); await sleep(150);
+    await page.waitForFunction(() => !document.querySelector('#btnModeration').hidden, null, { timeout: 5000 });
+    assert.equal(await page.locator('#btnModeration').isVisible(), true, 'real WeeChat hdata exposes our own +o');
+    await page.evaluate(() => sendInput(activeBuf(), '/whois alice'));
+    await page.waitForFunction(() => activeBuf().whoisResults?.some(result => result.complete && result.lines.some(line => line.message.includes('host.example'))));
+    assert.match(await page.locator('.whois-result').textContent(), /Alice Example/);
+    current.write(`:${nick}!test@localhost MODE ${nick} :-o\r\n`); await sleep(150);
+    await page.waitForFunction(() => document.querySelector('#btnModeration').hidden, null, { timeout: 5000 });
+    assert.equal(await page.locator('#btnModeration').isHidden(), true, 'deoper removes access');
+    console.log('Live IRC tools: actual user modes +o/-o and WHOIS from a loopback-only IRC fixture passed.');
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise(resolve => server.close(resolve));
+  }
+};
