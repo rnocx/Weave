@@ -1,108 +1,83 @@
-# Plan: public hosting of Weave
+# Public hosting of Weave
 
-**Goal:** anyone can open Weave from a public address and connect to *their
-own* WeeChat relay. The hosting server only serves the file: it stores
-nothing and never sees chat traffic or passwords.
+A public Weave site serves the app's files. Each browser connects directly to
+its user's WeeChat relay. Settings, drafts and recent uploads are stored on the
+user's device; the hosting server does not handle relay passwords or chat.
 
-**Why this works:** Weave is a single static file with no backend. The
-browser connects directly to the user's relay, and everything Weave remembers
-(settings, saved connection, drafts, history) is kept in that browser's local
-storage.
+Users still need to trust the host: whoever serves the files can change the
+code. The source and built ZIP let users inspect or host their own copy.
 
-Status: Phases 1–4 are implemented except the optional saved relays (1.5)
-and publishing the source (4.1); Phase 5 is partly done (tested locally, not
-yet on real devices or a live server). Tracked as P7 in TODO.md.
+## Hosted files and downloads
 
-## Phase 1 — App changes (`weave.js` / `index.html`)
+Run `deploy/build-public.sh` from the repository root. It creates:
 
-1. ✅ **Deployment switch.** Add `CONFIG.mode: 'personal' | 'public'`, so a
-   personal instance (e.g. behind Tailscale Serve) and the public one run the
-   same file. *(`deploy/build-public.sh` sets it, and blanks the Jirafeau URL,
-   in the copy it builds.)*
-2. ✅ **Uploads off by default in public mode.** No Jirafeau default, so nobody
-   uploads to the host's server. The public services (Litterbox, tmpfiles.org, Filebin) stay available as an opt-in per
-   user.
-3. ✅ **Smarter connect form.** Pre-fill host and port only if a WeeChat relay
-   actually answers at the page's own address. Otherwise leave the host empty
-   and focus it.
-4. ✅ **Public-mode hints on the connect screen.** Explain that the relay needs
-   `wss://` with a valid certificate, and link to the relay-owner checklist
-   (Phase 3). *(The checklist is on the connect screen itself, with the
-   `websocket_allowed_origins` command for the page's own address. A relay
-   that refuses the WebSocket gets that command in the error too, and an HTTPS
-   page refuses TLS-off relays with an explanation.)*
-5. *(Optional, open: TODO #28)* **Several saved relays** per browser, each with its own name,
-   host, port and password setting.
+- `deploy/dist/index.html`, `weave.css` and `weave.js` for the hosted site.
+- `deploy/dist/weave.zip`, containing a self-contained `index.html` and README.
 
-*Done when:* in public mode a fresh browser shows an empty host, uploads are
-Off, and nothing is sent anywhere except to the relay the user enters.
+The download embeds its styles and app script so it can open without access to
+neighboring files, including through Android file openers. An editable
+`weave-config` JSON block near the top of the HTML sets deployment defaults.
+See [download configuration](README.md#configure-a-downloaded-release).
 
-## Phase 2 — Hosting server (static only) ✅
+Source checkouts keep deployment defaults in `src/core.js`; regenerate
+`weave.js` after editing. GitHub's automatic Source code archives contain these
+development sources. Users who want the built release should choose
+**weave.zip** from the release assets.
 
-`deploy/Caddyfile` and `deploy/nginx.conf`, both tested locally (Caddy 2.10,
-nginx 1.30): headers present, other paths 404, ETag revalidation, and no
-request log entries.
+## Public and personal mode
 
-1. **Serve only the three app files over HTTPS** (`index.html`, `weave.css`,
-   `weave.js`), with Caddy or nginx and Let's Encrypt. No backend, and no
-   proxying of anyone's relay.
-2. **No logs.** Turn access logging off (or anonymise IPs), and don't log
-   request details on errors.
-3. **Security headers:**
-   - `Content-Security-Policy: frame-ancestors 'none'` (this one only works as
-     a header, not in the page)
-   - `Referrer-Policy: no-referrer`
-   - `X-Content-Type-Options: nosniff`
-   - `Strict-Transport-Security`
-   - `Permissions-Policy` locked down
-   - leave `connect-src` open, since users' relays can be at any address
-4. **Caching:** `Cache-Control: no-cache` plus ETag, so updates reach users
-   promptly.
-5. **No third parties:** no analytics or CDNs (Weave already loads nothing
-   external).
+Public mode shows a privacy note and relay-owner checklist. For a new user,
+uploads start off and the relay address stays empty unless a relay answers on
+the page's own host. Users can choose an upload service in Settings.
 
-*Done when:* a request to the site leaves no log entry, the headers above are
-present, and the browser's network log shows only the page itself plus the
-user's relay.
+Personal mode hides the public guidance and uses the page's host as the initial
+relay address. Connection details stays visible in both modes. Saved connection
+and upload preferences remain on the device; changing modes does not reset them.
 
-## Phase 3 — Relay-owner checklist ✅
+These modes control setup guidance and defaults. Relay authentication works the
+same way in both.
 
-Goes in the README and is linked from the connect screen.
+## Serve the site
 
-1. **TLS relay:** `/relay add tls.api <port>` with a real certificate, or a
-   reverse proxy or Tailscale Serve in front of the plain `api` port. An HTTPS
-   page can't connect to plain `ws://`, and self-signed certificates must be
-   accepted in every browser (painful on phones).
-2. **Reachable** from wherever the user's browser runs: the internet, or the
-   same VPN/tailnet as their device.
-3. **Lock the relay to the Weave origin:**
-   `/set relay.network.websocket_allowed_origins "^https://weave\.example\.com$"`
-4. **`allowed_ips`** must allow the user's devices (or `127.0.0.1` when a
-   proxy sits in front).
-5. **A strong relay password.** Hashed login works automatically over HTTPS.
-6. **Note:** relays on private or Tailscale addresses may trigger the
-   browser's local-network permission prompt (e.g. Chrome's "Local Network
-   Access").
+Copy `deploy/dist/*` to the web root and configure `deploy/Caddyfile` or
+`deploy/nginx.conf` for your domain. The examples serve only the app files and
+ZIP, disable access logging, and set security and cache headers. Their optional
+relay proxy blocks can forward `/api` to your own relay on localhost.
 
-## Phase 4 — Trust and transparency
+Use HTTPS. Keep the supplied `frame-ancestors 'none'`, `no-referrer`, `nosniff`,
+HSTS and Permissions-Policy headers. The app's HTML contains the rest of its
+content security policy; the download authorizes its embedded script with a
+hash. Its JSON configuration can be edited without changing that hash.
 
-Even with nothing stored on the server, users have to trust whoever serves the
-file: whoever controls the server could change the code to capture passwords.
+`Cache-Control: no-cache` allows cached files to be revalidated. Published builds
+also put the release version in script, stylesheet and ZIP URLs. The app refuses
+to run in another site's frame when public mode is enabled.
 
-1. *(Open)* Publish the source, and state plainly that the server stores nothing.
-2. ✅ Offer a download of the app (a zip of the three files, or a combined
-   single-file build), so users can self-host it or open it locally instead.
-   *(`weave.zip`, built by `deploy/build-public.sh` and linked from the
-   connect screen. A single-file build would need an inline script, which the
-   CSP forbids.)*
-3. ✅ Short privacy note on the connect screen: "Your settings and password stay
-   in this browser".
+## Relay setup
 
-## Phase 5 — Verification before launch
+Users need a reachable WeeChat API relay, a password and TLS suitable for their
+browser. For HTTPS-hosted Weave, use `wss://` directly or put a reverse proxy in
+front of a localhost relay. Allow the site's origin if origin restrictions are
+enabled, and allow the client or proxy address in the relay's IP restrictions.
 
-1. **Test relays:** connect from a fresh browser (desktop and phone) to a
-   relay with a real certificate, and to one on a tailnet.
-2. **Nothing left behind:** confirm there's no server-side log entry, and that
-   the browser's storage is the only place data lives.
-3. **Regression:** run the existing test suites in public mode (connect,
-   uploads Off and the public services, install, phones).
+Private and tailnet addresses may require the browser's local-network permission.
+See the [relay-owner checklist](README.md#relay-owner-checklist) for commands and
+connection troubleshooting.
+
+## Release workflow
+
+Set `VERSION`, update the changelog, commit and push, then publish a GitHub
+release with the matching `v` tag. `.github/workflows/pages.yml` builds the tagged
+code, attaches `weave.zip`, downloads it again and compares the bytes. It uploads
+the same archive to the webserver and verifies the ZIP and hosted files there.
+Drafts, prereleases and ordinary pushes do not deploy. Manual workflow runs only
+build and check SSH access.
+
+Configure `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` and
+`DEPLOY_KNOWN_HOSTS`. The deployment user needs write access to `/var/www/weave`
+over SSH on port 2222, and the server needs `sha256sum`. The workflow needs
+`contents: write` to attach the GitHub asset.
+
+Browser tests cover the single-file download, both deployment modes and editing
+the configuration without invalidating its script hash. See
+[development checks](docs/development.md) for the test commands.

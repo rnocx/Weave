@@ -49,6 +49,13 @@ these defaults. Public mode always starts with uploads off for new users.
 Do not put passwords or other secrets in this block: anyone with the file can
 read it.
 
+## Recent uploads
+
+Settings removes entries when their recorded expiry passes. Older records with
+unknown expiry stay until you remove them. **Remove from list** only forgets the
+entry on this device, with Undo available for eight seconds. Use **Delete…** or
+**Manage…** to delete a hosted file through its service.
+
 ## Connection help
 
 Connect directly to your WeeChat API relay. Local-file connections and uploads

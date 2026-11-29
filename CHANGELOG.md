@@ -2,7 +2,24 @@
 
 Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
-Older entries are grouped by date. The Mac app has its own version.
+Older entries are grouped by date. macOS release builds use the same version.
+
+## Unreleased
+
+### Fixed
+- Use `VERSION` for macOS release metadata and version labels. Debug builds show
+  development in both About panels and connection details. Validate release tags
+  against `VERSION` and check native builds on version-tag pushes.
+- Remove expired recent-upload records from this device automatically, including
+  while Settings stays open or the app resumes. Add “Remove from list” with Undo;
+  hosted files and their Delete/Manage actions stay separate. Record expiry for
+  new Jirafeau uploads and keep older entries with unknown expiry.
+- Give the single-file download an editable configuration block for public or
+  personal mode and upload defaults. Configuration edits keep the app's script
+  security hash intact. Remove unused JavaScript and CSS copies from the ZIP.
+- Attach the built `weave.zip` to GitHub releases and verify it matches the
+  archive uploaded to the website. Include download-specific instructions and
+  distinguish the built app from GitHub's development source archives.
 
 ## 1.2.5 — 2026-11-29
 

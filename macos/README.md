@@ -21,6 +21,22 @@ The target regenerates the shared `weave.js` from `src/` before building.
 Python 3 is required. To check both configurations and verify their bundled web
 resources, run `sh tools/check-macos.sh` from the repository root.
 
+## Version labels
+
+XcodeGen reads the root `VERSION` file into generated native build settings.
+Debug builds display **development** in the native About panel, Weave's Settings
+and connection details. Release builds display the version from `VERSION`,
+including when built from a release tag. The macOS bundle's numeric version
+fields also use `VERSION`, including in Debug builds.
+
+CI checks version tags against `VERSION` and rejects mismatches. For a local
+release build, set `WEAVE_RELEASE_TAG=v1.2.5` (using the actual tag) when running
+`xcodegen` and `xcodebuild`, or check out that tag before generating the project.
+After changing `VERSION`, regenerate with `xcodegen generate`; an old project's
+version settings are rejected rather than silently building the previous version.
+The native bridge supplies the display version to the web app, so a native
+build does not rewrite the shared browser sources.
+
 ## Working on both at once
 
 - **Debug builds load the web files straight from the repo root**, not from the
@@ -28,11 +44,11 @@ resources, run `sh tools/check-macos.sh` from the repository root.
   `index.html`, then press **⌘R** in the app (or reload the browser tab).
   No native rebuild is needed. Debug is unsandboxed to allow this.
 - **Release builds bundle the three files** and are sandboxed.
-- `deploy/build-public.sh` regenerates the JavaScript and packages the three web files,
-  and `macos/` is not part of `weave.zip`.
+- `deploy/build-public.sh` builds the hosted web files and a separate single-file
+  download. The macOS app is not included in `weave.zip`.
 - The web app must keep working in a plain browser. Native features are added
   from outside it (`Weave/NativeBridge.js` is injected at page start), so
-  `weave.js` has no Mac-specific code. If you need one, feature-detect it.
+  the shared app feature-detects native hooks, including the build-version label.
 
 ## What the shell adds
 

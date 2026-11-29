@@ -1,6 +1,10 @@
 # Development and compatibility checks
 
-The runtime remains three static files. Maintained JavaScript lives in `src/`;
+The hosted runtime uses three static files. The built download embeds its
+styles and script in `index.html`, with an editable `weave-config` JSON block
+outside the hashed app script. Its ZIP contains only HTML and a README.
+
+Maintained JavaScript lives in `src/`;
 `src/manifest.json` defines its order. Rebuild the committed `weave.js` after an
 edit with `python3 tools/build-web.py`. No npm packages are needed for this build.
 
@@ -41,8 +45,8 @@ cache or `--jobs 4` to limit compilation parallelism.
 This needs Git, Python 3, tar, CMake, a C compiler, pkg-config and WeeChat's
 [build dependencies](https://weechat.org/doc/weechat/user/#dependencies).
 Scripting runtimes, ncurses UI, spell support and the optional OTR plugin are
-disabled for these relay test builds. OTR is outside this test matrix. On macOS, an existing Homebrew WeeChat development setup supplies the
-libraries; missing libraries are reported in the CMake log. The CI workflow
+disabled for these relay test builds. OTR is outside this test matrix. On macOS,
+an existing Homebrew WeeChat development setup supplies the libraries; missing libraries are reported in the CMake log. The CI workflow
 lists the Linux packages used for both current targets.
 
 ## macOS builds
@@ -52,8 +56,14 @@ npm run test:macos
 ```
 
 Requires Xcode and XcodeGen. This regenerates the project, builds Debug and
-Release, and compares each app's bundled HTML, CSS and JavaScript with the
-current web build. The Xcode target also rebuilds `weave.js` before compilation.
+Release, compares the bundled web files with the source, and checks the app's
+version metadata. Debug shows **development** in About and connection details;
+Release shows `VERSION`. Both keep numeric macOS version fields from `VERSION`.
+
+XcodeGen writes `macos/build/Version.xcconfig`. Regenerate the project after
+changing `VERSION`; the build rejects stale settings. Tag builds also reject a
+tag that does not match `VERSION`. See [macOS version labels](../macos/README.md#version-labels).
+The Xcode target rebuilds `weave.js` before compilation.
 Debug runs continue reading the web files from the checkout; after editing
 `src/`, regenerate the bundle before reloading the running app with Command-R.
 Release runs use their bundled copy.
@@ -61,6 +71,23 @@ Release runs use their bundled copy.
 ## Continuous checks
 
 `.github/workflows/checks.yml` runs browser checks, both live relay targets,
-and macOS Debug/Release builds on pushes to `main` and pull requests. It also
+and macOS Debug/Release builds on pushes to `main`, version tags (`v*`) and pull
+requests. It also
 runs weekly and can be started manually, so upstream changes can be tested
 without changing Weave. Relay results and logs are uploaded as workflow artifacts.
+
+## Release downloads
+
+`deploy/build-public.sh` stamps the release version, builds the hosted files and
+creates `deploy/dist/weave.zip`. The ZIP contains `weave/index.html` and
+`weave/README.md`. Its editable JSON configuration is outside the hashed app
+script, so changing the mode does not require a new script hash.
+
+`deploy/verify-public.py` checks the archive contents, version, configuration,
+script hash and agreement with the hosted files. Browser tests edit the JSON and
+check both modes, invalid configuration and standalone startup. Recent-upload
+tests cover expiry, local removal, Undo and resume behavior without probing file
+URLs.
+
+The release workflow publishes the same ZIP to GitHub and the webserver. Manual
+workflow runs only build and check server access. See the [release procedure](../README.md#website-releases).

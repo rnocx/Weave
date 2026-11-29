@@ -3,9 +3,10 @@
 # Weave
 
 A self-contained web client for [WeeChat](https://weechat.org/)'s **API relay**
-(WeeChat ≥ 4.3). The whole app is three static files — `index.html`,
-`weave.css` and `weave.js` — with no build step, no dependencies, and no
-external requests.
+(WeeChat ≥ 4.3). The hosted app uses three static files: `index.html`,
+`weave.css` and `weave.js`. The release ZIP includes a self-contained HTML file
+and a README. Browser use needs no build tools or hosted backend; it connects
+directly to your relay.
 
 For development, JavaScript is split by responsibility under [`src/`](src/README.md).
 `python3 tools/build-web.py` generates the committed `weave.js`; browser use
@@ -179,7 +180,12 @@ Don't use ports 6665–6669 or 6697: browsers refuse to connect to them.
 
 ## Running it
 
-It's three static files; keep them together in one folder. Pick one:
+For a ready-to-use release, download **weave.zip** from the GitHub release assets
+or the hosted app. It contains a self-contained `index.html` and its README.
+GitHub's automatic **Source code** archives contain development sources and
+defaults, including `version: 'development'`.
+
+A source checkout uses three static files; keep them together. Pick one:
 
 - **Open it directly**: `index.html` via `file://` works against a `ws://` relay.
 - **Open it on Android**: use `index.html` from the built `weave.zip` download
@@ -199,6 +205,38 @@ It's three static files; keep them together in one folder. Pick one:
   proxy `/api` to the relay on the same origin, so a single TLS certificate
   covers both. The connect form defaults to the page's own host, port 443,
   TLS on.
+
+### Configure a downloaded release
+
+In the built ZIP, edit the `weave-config` JSON block near the top of `index.html`:
+
+```html
+<script id="weave-config" type="application/json">
+{
+  "mode": "personal",
+  "uploadBackend": "off",
+  "uploadUrl": "",
+  "uploadTime": "day"
+}
+</script>
+```
+
+Save the file and reload the page. Public mode shows the privacy note and
+relay-owner checklist; personal mode hides them and defaults to the page's host
+for a new connection. **Connection details stays visible in both modes.** These
+modes control setup guidance and defaults; they use the same relay authentication.
+
+Saved connection details and upload preferences stay on this device when you
+change modes. Existing saved preferences take precedence over deployment defaults.
+The release build sets the version; keep it out of this configuration block.
+
+The JSON block is data, so edits leave the embedded script's security hash
+intact. Do not edit the embedded app code. The ZIP includes its own instructions
+for mode changes and upload defaults.
+
+Older ZIPs included separate `weave.js` and `weave.css` files even though the HTML
+used embedded copies. Editing those separate files had no effect. If your HTML
+has no `weave-config` block, use a newer built download or build it from source.
 
 ### Caddy
 
@@ -272,18 +310,16 @@ connects to *their own* relay. The server only delivers the three files: it
 stores nothing and never sees chat traffic or passwords, since the browser
 talks straight to the user's relay. See `PUBLIC-HOSTING.md` for the full plan.
 
-A public copy is live at **<https://rnocx.github.io/Weave/>**, built from
-`main` by `.github/workflows/pages.yml`. To use it, allow its origin on your
-relay (see the [checklist](#relay-owner-checklist)):
+A public copy is live at **<https://weave.nixsec.se/>**. Published releases deploy
+through `.github/workflows/pages.yml`. To use it, allow its origin on your relay
+(see the [checklist](#relay-owner-checklist)):
 
 ```
-/set relay.network.websocket_allowed_origins "^https://rnocx\.github\.io$"
+/set relay.network.websocket_allowed_origins "^https://weave\.nixsec\.se$"
 ```
 
-GitHub Pages can't send custom headers, so that copy goes without the ones the
-Caddy and nginx configs below set. In their place, the public build refuses to
-run inside another site's frame, and browsers may cache it for up to 10 minutes
-after an update.
+The supplied Caddy and nginx configurations set the security and cache headers
+listed below. Public mode also refuses to run inside another site’s frame.
 
 To host your own public copy:
 
@@ -291,13 +327,18 @@ To host your own public copy:
    `deploy/dist/` with `CONFIG.mode` set to `'public'`, no Jirafeau default,
    and `weave.zip` (the app, for people who'd rather host it themselves or
    open it locally). Requires Python 3 and zip. The zip's `index.html` embeds
-   the CSS and JavaScript for local opening, including on Android; the hosted
-   copy keeps the three files separate.
+   the CSS and JavaScript for local opening, including on Android, and has an
+   editable `weave-config` JSON block near the top. The ZIP contains only that
+   HTML and its README; the hosted copy keeps the three app files separate.
 2. Copy `deploy/dist/*` to the web root and use `deploy/Caddyfile` or
    `deploy/nginx.conf`. Both serve only the app's files over HTTPS, write no
    request logs, and send the security headers (`frame-ancestors 'none'`,
    `no-referrer`, `nosniff`, HSTS, a locked-down `Permissions-Policy`,
    `Cache-Control: no-cache` with ETags).
+
+On a published GitHub release, the workflow attaches the built `weave.zip`,
+downloads it again to verify its bytes, and uploads the same archive to the
+website. The website keeps its separate versioned HTML, CSS and JavaScript.
 
 In public mode:
 
@@ -368,9 +409,9 @@ right away). Four services are supported; pick one under
 The public services need no account, and anyone with a link can download the
 file until it expires. Don't use them for anything private.
 
-The default service is set in the `CONFIG` block in `src/core.js` (regenerate
-`weave.js` after editing). In a downloaded bundle, edit `weave.js` directly; each
-user can change it in Settings:
+In a source checkout, set deployment defaults in the `CONFIG` block in
+`src/core.js`, then regenerate `weave.js`. Each user can change upload
+preferences in Settings:
 
 ```js
 const CONFIG = {
@@ -429,6 +470,23 @@ the same one its web page uses). Chunks are sized from the server's
 `get_capacity`, so PHP's `upload_max_filesize` / `post_max_size` don't cap the
 file size; the only limit is Jirafeau's `maximal_upload_size`. If a proxy
 rejects a chunk as too large (HTTP 413), the client retries with smaller ones.
+
+### Recent uploads
+
+Settings lists recent uploads saved on this device. Entries with a recorded
+expiry are removed automatically at startup, when Settings opens, while the list
+is visible, and when the app resumes. No file links are fetched to check whether
+they still work; that could consume a one-time download.
+
+**Remove from list** forgets the local entry and offers Undo for eight seconds.
+It does not delete the hosted file. Use **Delete…** for Jirafeau or **Manage…**
+for Filebin to remove a file through its service.
+
+New Jirafeau entries estimate expiry from the lifetime sent when the upload
+starts. Older entries without an expiry stay until removed manually. Filebin
+uses the expiry returned by its API; if it is unavailable, the entry remains
+with “Expiry unknown”. Files deleted early or consumed by a one-time download
+may need manual removal from the list.
 
 ### Server requirement: CORS
 
@@ -601,7 +659,8 @@ Sending typing status to IRC also requires `irc.look.typing_status_self` to be e
 
 ### Website releases
 
-The website version is stored in `VERSION`, starting at `1.0.0`. Increment the
+The release version is stored in `VERSION` and is shared by the website, built
+download and macOS Release builds. Increment the
 patch number for fixes, minor number for new features, and major number for
 breaking changes. Update the changelog and commit the version with the release changes.
 
@@ -610,12 +669,16 @@ pointing at that commit. The workflow builds the tagged code and deploys over
 SSH on port 2222. Drafts, prereleases, and pushes to main do not deploy.
 Tags must match VERSION exactly or deployment stops.
 
-Each release rebuilds `weave.zip` and checks that it contains the same app as
-the website. Deployment uploads the ZIP under a temporary name and checks its
+Each release builds `weave.zip` once and checks its embedded app against the
+hosted files. The workflow attaches the ZIP to the GitHub release, downloads it
+again and compares the bytes. It uploads that same archive to the website under
+a temporary name and checks its
 SHA-256 checksum on the server before replacing `/var/www/weave/weave.zip`.
 It then uploads the website and verifies all four files. The download URL
 includes the release version (`weave.zip?v=1.1.0`, for example) so browsers don't
-reuse an older cached ZIP. The deployment server needs `sha256sum`.
+reuse an older cached ZIP. The deployment server needs `sha256sum`. The workflow
+needs `contents: write` to attach the release asset. Users should download **weave.zip** from the release
+assets; GitHub’s automatic Source code archives keep the development defaults.
 
 Manual runs under Actions → Deploy website → Run workflow only build and
 check SSH access; they never upload files. Configure the repository secrets
