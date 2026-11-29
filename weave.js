@@ -3518,20 +3518,24 @@ function jirafeauCheck(text) {
   throw new UploadError(hit ? hit[1]() : 'Upload server: ' + t);
 }
 
+const JIRAFEAU_LIFETIMES = { minute: 60, hour: 3600, day: 86400, week: 604800,
+  fortnight: 1209600, month: 2592000, quarter: 7776000, year: 31536000 };
 async function jirafeauUpload(up) {
   const base = uploadBase();
+  const lifetime = settings.uploadTime || 'day', oneTime = !!settings.uploadOneTime;
   const info = await jirafeauInfo(base);
   const f = up.file;
   if (info.maxMB > 0 && f.size > info.maxMB * 1048576) {
     throw new UploadError(`${f.name} is ${fmtSize(f.size)}; the upload server accepts up to ${info.maxMB} MB.`);
   }
   const api = action => `${base}script.php?${action}`;
+  const started = Date.now(); // Jirafeau sets the deadline during init_async.
   const init = await xhrPost(api('init_async'), {
     filename: f.name,
     type: f.type || 'application/octet-stream',
-    time: settings.uploadTime || 'day',
+    time: lifetime,
     upload_password: settings.uploadPassword || null,
-    one_time_download: settings.uploadOneTime ? '1' : null,
+    one_time_download: oneTime ? '1' : null,
   }, { up });
   let [ref, code] = jirafeauCheck(init.text).split('\n').map(s => s.trim());
   // Stay under PHP's per-request limit; multipart framing adds a little.
@@ -3557,7 +3561,10 @@ async function jirafeauUpload(up) {
   // For previewable files link Jirafeau's inline view, with the file name in
   // the fragment: readers see what it is, and chat clients spot media by extension.
   const url = `${base}f.php?${h}${k}` + (viewable ? `&p=1#${safeFileName(f.name)}` : '');
-  return { name: f.name, size: f.size, url, deleteUrl: `${base}f.php?${h}&d=${encodeURIComponent(del)}`, at: Date.now() };
+  return { service: 'jirafeau', name: f.name, size: f.size, url,
+    deleteUrl: `${base}f.php?${h}&d=${encodeURIComponent(del)}`, at: Date.now(),
+    expires: JIRAFEAU_LIFETIMES[lifetime] ? started + JIRAFEAU_LIFETIMES[lifetime] * 1000 : null,
+    uploadTime: lifetime, oneTime };
 }
 
 // Litterbox: one multipart POST, the response body is the file URL (or an
@@ -3653,7 +3660,8 @@ async function filebinUpload(up) {
     throw new UploadError(why || `Filebin: ${shortReply(res.text, res.status)}`);
   }
   const j = parseJSON(res.text);
-  const expires = Date.parse(j?.bin?.expired_at) || Date.now() + 6 * 86400000;
+  const deadline = Date.parse(j?.bin?.expired_at);
+  const expires = Number.isFinite(deadline) && deadline > 0 ? deadline : null;
   setUploadProgress(up, f.size);
   return { service: 'filebin', name: f.name, size: f.size, url, deleteUrl: null, manageUrl: FILEBIN.base + bin, at: Date.now(), expires };
 }
@@ -3679,9 +3687,7 @@ async function pumpUploads() {
   renderUploads();
   try {
     const res = await (UPLOADERS[settings.uploadBackend] || jirafeauUpload)(up);
-    const recent = store.get('uploads', []);
-    recent.unshift(res);
-    store.set('uploads', recent.slice(0, 20));
+    saveRecentUpload(res);
     deliverUploadLink(up, res);
   } catch (e) {
     if (e.name !== 'AbortError') {
@@ -3772,29 +3778,120 @@ async function testUploadServer() {
   } catch (e) { s.innerHTML = `<span class="err-txt">${esc(e.message)}</span>`; }
 }
 
+// Recent uploads are local records. Never probe download or deletion URLs:
+// a download can consume a one-time file, and hosts may block cross-origin checks.
+let recentUploadsTimer = 0, recentUndo = null, recentUndoTimer = 0;
+function uploadExpiry(upload) {
+  return typeof upload.expires === 'number' && Number.isFinite(upload.expires) && upload.expires > 0 ? upload.expires : null;
+}
+function readRecentUploads() {
+  const saved = store.get('uploads', []), now = Date.now(), seen = new Set();
+  let changed = !Array.isArray(saved);
+  const list = [];
+  for (const upload of Array.isArray(saved) ? saved : []) {
+    if (!upload || typeof upload !== 'object' || typeof upload.url !== 'string' || typeof upload.name !== 'string' ||
+        (uploadExpiry(upload) !== null && uploadExpiry(upload) <= now)) { changed = true; continue; }
+    let record = upload;
+    if (typeof upload.id !== 'string' || !upload.id || seen.has(upload.id)) {
+      record = { ...upload, id: 'upload-' + Date.now().toString(36) + '-' + (++UP.seq) + '-' + Math.random().toString(36).slice(2) };
+      changed = true;
+    }
+    seen.add(record.id);
+    list.push(record);
+  }
+  if (changed) store.set('uploads', list);
+  return list;
+}
+function saveRecentUpload(upload) {
+  const list = readRecentUploads();
+  if (uploadExpiry(upload) === null || uploadExpiry(upload) > Date.now()) list.unshift(upload);
+  store.set('uploads', list.slice(0, 20));
+  readRecentUploads(); // Assign a stable ID and discard already-expired uploads.
+  if ($('#settingsDlg').open) renderRecentUploads();
+}
+function removeRecentUpload(id) {
+  const list = readRecentUploads(), index = list.findIndex(upload => upload.id === id);
+  if (index < 0) { renderRecentUploads(); return; }
+  const [upload] = list.splice(index, 1);
+  store.set('uploads', list);
+  recentUndo = { upload, index, until: Date.now() + 8000 };
+  clearTimeout(recentUndoTimer);
+  recentUndoTimer = setTimeout(() => { recentUndo = null; renderRecentUploadNotice(); }, 8000);
+  renderRecentUploads();
+  const buttons = $$('[data-remove-upload]', $('#recentUploads'));
+  (buttons[Math.min(index, buttons.length - 1)] || $('#recentUploads')).focus({ preventScroll: true });
+}
+function undoRecentUpload() {
+  const undo = recentUndo;
+  recentUndo = null; clearTimeout(recentUndoTimer);
+  if (undo && undo.until > Date.now() && (uploadExpiry(undo.upload) === null || uploadExpiry(undo.upload) > Date.now())) {
+    const list = readRecentUploads();
+    if (!list.some(upload => upload.id === undo.upload.id)) {
+      list.splice(Math.min(undo.index, list.length), 0, undo.upload);
+      store.set('uploads', list.slice(0, 20));
+    }
+  }
+  renderRecentUploads();
+  const restored = undo && $$('[data-remove-upload]').find(button => button.dataset.removeUpload === undo.upload.id);
+  (restored || $('#recentUploads')).focus({ preventScroll: true });
+}
+function renderRecentUploadNotice() {
+  if (recentUndo && recentUndo.until <= Date.now()) recentUndo = null;
+  $('#recentUploadNotice').hidden = !recentUndo;
+  $('#recentUploadNoticeText').textContent = recentUndo ? `Removed ${recentUndo.upload.name} from this list.` : '';
+}
 function renderRecentUploads() {
-  const list = store.get('uploads', []).slice(0, 10);
-  const hints = [];
-  if (list.some(u => u.deleteUrl)) hints.push('"Delete…" opens Jirafeau\'s delete page.');
-  if (list.some(u => u.manageUrl)) hints.push('"Manage…" opens the file\'s Filebin bin, where it can be deleted.');
+  const all = readRecentUploads(), list = all.slice(0, 10);
+  const hints = ['Expired uploads are removed automatically. Removing an entry here keeps the hosted file.'];
+  if (list.some(u => u.deleteUrl)) hints.push('"Delete…" opens Jirafeau’s delete page.');
+  if (list.some(u => u.manageUrl)) hints.push('"Manage…" opens the Filebin bin.');
   $('#recentHint').textContent = hints.join(' ');
-  $('#recentHint').hidden = !hints.length;
+  $('#recentHint').hidden = false;
   $('#recentUploads').innerHTML = list.length ? list.map(u => {
     const link = (cls, href, label) => `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
-    const tail = u.deleteUrl ? link('ru-del', u.deleteUrl, 'Delete…')
-      : (u.expires ? `<span class="ru-exp">${esc(expiryText(u.expires))}</span>` : '') + (u.manageUrl ? link('ru-man', u.manageUrl, 'Manage…') : '');
+    const expiry = uploadExpiry(u);
+    const lifetime = expiry !== null ? expiryText(expiry) : u.uploadTime === 'none' ? 'No scheduled expiry' : 'Expiry unknown';
+    const tail = u.deleteUrl ? link('ru-del', u.deleteUrl, 'Delete…') : u.manageUrl ? link('ru-man', u.manageUrl, 'Manage…') : '';
     return `<div class="ru"><a class="ru-name" href="${esc(u.url)}" target="_blank" rel="noopener noreferrer" title="${esc(u.name)}">${esc(u.name)}</a>` +
-      `<span class="muted">${fmtSize(u.size)} · ${esc(new Date(u.at).toLocaleDateString())}</span>${tail}</div>`;
+      `<button class="ru-remove" type="button" data-remove-upload="${esc(u.id)}" aria-label="Remove ${esc(u.name)} from list">Remove from list</button>` +
+      `<span class="ru-meta">${fmtSize(u.size)} · <span>${esc(lifetime)}</span>${u.oneTime ? ' · One-time download' : ''}</span>` +
+      `<span class="ru-actions">${tail}</span></div>`;
   }).join('') : '<span class="muted">None yet.</span>';
+  renderRecentUploadNotice();
+  clearTimeout(recentUploadsTimer);
+  if ($('#settingsDlg').open && !document.hidden) {
+    const deadlines = all.map(uploadExpiry).filter(time => time !== null);
+    if (deadlines.length) recentUploadsTimer = setTimeout(renderRecentUploads, Math.max(1, Math.min(60000, Math.min(...deadlines) - Date.now())));
+  }
 }
-
+function initRecentUploads() {
+  readRecentUploads();
+  $('#recentUploads').addEventListener('click', event => {
+    const button = event.target.closest('[data-remove-upload]');
+    if (button) removeRecentUpload(button.dataset.removeUpload);
+  });
+  $('#recentUploadUndo').addEventListener('click', undoRecentUpload);
+  $('#settingsDlg').addEventListener('close', () => { if (!$('#settingsDlg').open) clearTimeout(recentUploadsTimer); });
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(recentUploadsTimer);
+    if (!document.hidden) {
+      if ($('#settingsDlg').open) renderRecentUploads(); else readRecentUploads();
+    }
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === 'weave.uploads' || event.key === null) {
+      if ($('#settingsDlg').open) renderRecentUploads(); else readRecentUploads();
+    }
+  });
+}
 function expiryText(ts) {
-  if (!ts) return '';
-  const mins = Math.round((ts - Date.now()) / 60000);
-  if (mins <= 0) return 'Expired';
+  const remaining = ts - Date.now();
+  if (remaining <= 0) return 'Expired';
+  if (remaining < 60000) return 'Expires in under a minute';
+  const mins = Math.ceil(remaining / 60000);
   if (mins < 60) return `Expires in ${mins} min`;
-  const h = Math.round(mins / 60);
-  return h < 48 ? `Expires in ${h} h` : `Expires in ${Math.round(h / 24)} days`;
+  const h = Math.ceil(mins / 60);
+  return h < 48 ? `Expires in ${h} h` : `Expires in ${Math.ceil(h / 24)} days`;
 }
 
 function showDropZone(on) {
@@ -4235,9 +4332,9 @@ function openSettings(section) {
   if (S.connected && !S.smartFilterBusy) readSmartFilter().catch(() => {});
   renderAbout();
   renderInstallRow();
-  renderRecentUploads();
   const d = $('#settingsDlg');
   if (!d.open) { d.showModal(); overlayOpened(); }
+  renderRecentUploads();
   if (settings.uploadBackend === 'jirafeau') testUploadServer();
   if (section === 'uploads') { const body = $('#settingsDlg .dlg-b'); body.scrollTop = $('#setUploads').offsetTop - body.offsetTop; }
   if (section === 'about') $('#aboutSec').scrollIntoView({ block: 'start' });
@@ -4556,6 +4653,7 @@ function initSideResize() {
 
 function init() {
   initConnectionDetails();
+  initRecentUploads();
   initIrcTools();
   hydrateIcons();
   applySettings({ rerender: false });

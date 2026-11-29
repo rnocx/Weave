@@ -532,11 +532,17 @@ select.set-input{appearance:none;padding-right:30px;background-image:linear-grad
 .err-txt{color:var(--danger)}
 .set-row.col{flex-direction:column;align-items:stretch;gap:6px}
 .recent-ups{display:flex;flex-direction:column;font-size:12.5px}
-.ru{display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid var(--border)}
+.ru{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:10px 0;border-top:1px solid var(--border)}
 .ru:first-child{border-top:0}
 .ru-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;text-decoration:none}
 .ru-name:hover{text-decoration:underline}
-.ru .muted{white-space:nowrap}
+.ru-remove{border:0;background:none;font:inherit;font-size:12px;color:var(--text-2);padding:4px 0;min-height:32px;white-space:nowrap;cursor:pointer}
+.ru-remove:hover{color:var(--text);text-decoration:underline}
+.ru-meta{color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.ru-actions{text-align:right}
+.recent-upload-notice{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;background:var(--bg-sunk);border-radius:var(--radius-sm);font-size:12px;overflow-wrap:anywhere}
+.recent-upload-notice[hidden]{display:none}
+@media(pointer:coarse){.ru-remove{min-height:44px}}
 .ru-del{color:var(--danger);text-decoration:none;font-weight:600;white-space:nowrap}
 .ru-exp{color:var(--muted);white-space:nowrap;font-size:12px}
 .ru-man{color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap}

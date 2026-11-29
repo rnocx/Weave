@@ -6,9 +6,9 @@ function openSettings(section) {
   if (S.connected && !S.smartFilterBusy) readSmartFilter().catch(() => {});
   renderAbout();
   renderInstallRow();
-  renderRecentUploads();
   const d = $('#settingsDlg');
   if (!d.open) { d.showModal(); overlayOpened(); }
+  renderRecentUploads();
   if (settings.uploadBackend === 'jirafeau') testUploadServer();
   if (section === 'uploads') { const body = $('#settingsDlg .dlg-b'); body.scrollTop = $('#setUploads').offsetTop - body.offsetTop; }
   if (section === 'about') $('#aboutSec').scrollIntoView({ block: 'start' });

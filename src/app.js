@@ -104,6 +104,7 @@ function initSideResize() {
 
 function init() {
   initConnectionDetails();
+  initRecentUploads();
   initIrcTools();
   hydrateIcons();
   applySettings({ rerender: false });

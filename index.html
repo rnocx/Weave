@@ -296,7 +296,7 @@
           <label class="switch"><input type="checkbox" data-setting="saveHistory"><span class="sw"></span></label></div>
       </div>
       <div class="set-sec"><h3>Paste guard</h3>
-        <div class="set-row"><div class="lbl"><b>PrivateBin host</b><small>Pastes longer than 7 lines are encrypted and uploaded here. The link is added to your draft. Use a PrivateBin v2 host that allows uploads from this page via CORS. Pastes expire after one week.</small></div>
+        <div class="set-row"><div class="lbl"><b>PrivateBin host</b><small>Choose “Upload encrypted paste” in the message preview to upload here. The link is added to your draft. Use a PrivateBin v2 host that allows uploads from this page via CORS. Pastes expire after one week.</small></div>
           <input class="set-input" type="url" data-setting="privatebinUrl" placeholder="https://0bin.ch/" spellcheck="false" autocomplete="off" aria-label="PrivateBin host"></div>
       </div>
       <div class="set-sec" id="setUploads"><h3>File uploads</h3>
@@ -335,7 +335,7 @@
         </div>
         <div class="set-row"><div class="lbl"><b>After uploading</b></div>
           <div class="seg" data-setting="uploadAction"><button data-v="insert">Insert link</button><button data-v="send">Send link</button></div></div>
-        <div class="set-row col"><div class="lbl"><b>Recent uploads</b><small id="recentHint">"Delete…" opens Jirafeau's delete page.</small></div><div id="recentUploads" class="recent-ups"></div></div>
+        <div class="set-row col"><div class="lbl"><b>Recent uploads</b><small id="recentHint">Expired uploads are removed automatically. Removing an entry here keeps the hosted file.</small></div><div id="recentUploads" class="recent-ups" tabindex="-1" aria-label="Recent uploads"></div><div id="recentUploadNotice" class="recent-upload-notice" role="status" hidden><span id="recentUploadNoticeText"></span><button class="btn sm" id="recentUploadUndo" type="button">Undo</button></div></div>
       </div>
       <div class="set-sec kbd-sec"><h3>Keyboard</h3>
         <div class="kbd-grid">
