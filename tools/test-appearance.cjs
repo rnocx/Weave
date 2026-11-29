@@ -17,7 +17,11 @@ async function main() {
         isMobile: phone, hasTouch: phone });
       const page = await context.newPage();
       await page.route(/^https?:/, route => route.abort());
-      await page.addInitScript(() => localStorage.setItem('weave.settings', JSON.stringify({ fontSize: '15', uploadBackend: 'off' })));
+      await page.addInitScript(() => {
+        if (!localStorage.getItem('weave.settings')) {
+          localStorage.setItem('weave.settings', JSON.stringify({ fontSize: '15', uploadBackend: 'off' }));
+        }
+      });
       await page.goto(pathToFileURL(path.join(root, 'index.html')).href);
       if (view === 'mac') {
         await page.addStyleTag({ content: fs.readFileSync(path.join(root, 'macos/Weave/mac.css'), 'utf8') });
@@ -84,13 +88,12 @@ async function main() {
       await page.evaluate(() => openSettings());
       assert.equal(await slider.inputValue(), '20');
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('weave.settings')).fontSize), '20');
-      // A fresh page shares saved settings but has no legacy-value injection.
-      const reloaded = await context.newPage();
-      await reloaded.route(/^https?:/, route => route.abort());
-      await reloaded.goto(pathToFileURL(path.join(root, 'index.html')).href);
-      await reloaded.evaluate(() => openSettings());
-      assert.equal(await reloaded.getByRole('slider', { name: 'Text size' }).inputValue(), '20');
-      assert.equal(await reloaded.evaluate(() => document.documentElement.dataset.density), 'compact');
+      // Reload the same file document: browsers need not share file:// storage
+      // between tabs. Seed the legacy value only when no settings exist.
+      await page.reload();
+      await page.evaluate(() => openSettings());
+      assert.equal(await page.getByRole('slider', { name: 'Text size' }).inputValue(), '20');
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.density), 'compact');
       await context.close();
     }
     console.log('Appearance: compact desktop/phone/mac lists, touch targets, legacy size, all 11 slider steps, keyboard, saved values, and narrow settings layout passed.');
