@@ -13,6 +13,11 @@ For development, JavaScript is split by responsibility under [`src/`](src/README
 still needs no build step. See [development checks](docs/development.md) for
 the macOS build checks and tests against the latest stable WeeChat and `main`.
 
+Native shells reuse the same interface: [macOS](macos/README.md) and
+[Android](android/README.md). The Android app bundles the web UI in an APK and
+adds Keystore-backed passwords, notifications, file picking and link sharing.
+Background notifications on Android are currently best-effort.
+
 ![Weave in dark mode: sidebar grouped by server, a channel with a highlighted mention, and the member list](docs/screenshots/dark.png)
 
 <table>

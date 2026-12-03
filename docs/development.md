@@ -68,10 +68,31 @@ Debug runs continue reading the web files from the checkout; after editing
 `src/`, regenerate the bundle before reloading the running app with Command-R.
 Release runs use their bundled copy.
 
+## Android builds
+
+The Kotlin/WebView shell lives in [`android/`](../android/README.md). Requires
+JDK 17+, Python 3, SDK Platform 36 and Build Tools 36.0.0.
+
+```sh
+python3 tools/test-android-assets.py
+cd android
+./gradlew assembleDebug assembleRelease lintDebug assembleDebugAndroidTest
+./gradlew connectedDebugAndroidTest # Android 13+ test device or emulator
+```
+
+Both builds prepare their own assets directly from the shared sources in
+`build/`, adding the Android bridge before the app starts. Browser sources are
+never rewritten. Debug displays `development`, Release displays `VERSION`.
+Device tests exercise the bridge, encrypted passwords, notifications and Back.
+
+`sh tools/check-android.sh` combines packaging, both builds, lint and device-test
+compilation, then verifies each APK's actual assets. CI also runs the device
+tests on an Android 16 emulator and uploads the debug APK and reports.
+
 ## Continuous checks
 
 `.github/workflows/checks.yml` runs browser checks, both live relay targets,
-and macOS Debug/Release builds on pushes to `main`, version tags (`v*`) and pull
+and macOS/Android Debug/Release builds on pushes to `main`, version tags (`v*`) and pull
 requests. It also
 runs weekly and can be started manually, so upstream changes can be tested
 without changing Weave. Relay results and logs are uploaded as workflow artifacts.

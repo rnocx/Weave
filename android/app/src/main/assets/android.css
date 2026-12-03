@@ -1,0 +1,4 @@
+/* Native installation and updates are handled by Android. */
+.native-android #appSec,
+.native-android #appUpdateRow,
+.native-android #btnAppUpdates{display:none!important}

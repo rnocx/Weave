@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Weave</string>
+    <string name="notification_channel">Mentions and private messages</string>
+</resources>
