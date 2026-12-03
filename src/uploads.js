@@ -42,6 +42,7 @@ const safeFileName = name => String(name).replace(/[^\w.\-]+/g, '_').slice(-80) 
 function corsError(url) {
   let host = url;
   try { host = new URL(url).host; } catch {}
+  if (window.__weaveNetwork?.fetch) return new UploadError(`Can't reach the upload server at ${host}. Check the URL, connection and TLS certificate.`);
   const origin = location.origin === 'null' ? 'file://' : location.origin;
   return new UploadError(`Can't talk to the upload server at ${host}. Check the URL, and that the server allows this page (${origin}) with an Access-Control-Allow-Origin header on script.php — see the README.`);
 }
@@ -59,6 +60,7 @@ function xhrPost(url, fields, opts) {
   return xhrSend(url, fd, opts);
 }
 function xhrSend(url, body, { onProgress, up } = {}) {
+  if (window.__weaveNetwork?.upload) return window.__weaveNetwork.upload(url, body, { onProgress, up });
   return new Promise((resolve, reject) => {
     if (up?.cancelled) return reject(new DOMException('Upload cancelled', 'AbortError'));
     const xhr = new XMLHttpRequest();
@@ -74,7 +76,7 @@ function xhrSend(url, body, { onProgress, up } = {}) {
 
 async function jirafeauInfo(base) {
   if (UP.info?.base === base) return UP.info;
-  const get = q => fetch(`${base}script.php?${q}`, { cache: 'no-store' }).then(r => r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)));
+  const get = q => networkFetch(`${base}script.php?${q}`, { cache: 'no-store' }).then(r => r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)));
   let cap, max, ver;
   try { [cap, max, ver] = await Promise.all(['get_capacity', 'get_maximal_upload_size', 'get_version'].map(get)); }
   catch { throw corsError(base); }

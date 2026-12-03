@@ -41,7 +41,12 @@ editing the web app. Uploads default to off, with no preselected upload host.
   tapping a notification opens its buffer, including after relaunch and login.
 - **Attachments:** Android's document picker supports the shared upload flow
   without broad storage permissions. Choose and configure an upload service in
-  Settings first. Upload services still need to allow the app origin via CORS.
+  Settings first. Native HTTP handles Jirafeau and other upload requests, so
+  their servers do not need CORS headers for the Android app. PrivateBin paste
+  encryption stays in the shared UI; only ciphertext goes through native HTTP.
+- **Networking:** OkHttp handles relay HTTP/WebSocket requests, uploads and
+  pastes outside the WebView. Progress and cancellation return through the
+  bridge. The browser/PWA and macOS shell keep their existing networking path.
 - **Links and sharing:** links and downloads open in another app. Long-press a
   link for Open, Copy or Share. The bridge also implements text/link
   `navigator.share()`; sharing files through that API is not supported.
@@ -53,14 +58,25 @@ editing the web app. Uploads default to off, with no preselected upload host.
 Native hooks are exposed only to the bundled
 `https://appassets.androidplatform.net` origin, and requests are accepted only
 from the main frame. File/content access is disabled in the WebView, external
-pages cannot load in it, and TLS errors are never bypassed.
+pages cannot load in it, and TLS errors are never bypassed. Native HTTP sends
+no browser cookies. Redirects preserve TLS, strip Authorization when crossing
+origins and reject uploads redirected to another origin. Upload bodies are
+staged to private cache in 256 KiB chunks (up to 1 GiB per request), streamed to
+the server and removed on completion/cancellation. Text API responses are
+limited to 8 MiB. Requests and sockets are cancelled when the page reloads or
+the activity is destroyed.
 
 ## Relay configuration
 
-Use **TLS (`wss://`) with a certificate trusted by Android**, or a trusted HTTPS
-proxy in front of WeeChat. This initial Android version uses WebView networking
-and does not implement the Mac app's trust-on-first-use certificate pinning or
-support unencrypted `ws://` connections.
+TLS (`wss://`) is enabled by default and requires a certificate trusted by
+Android, or a trusted HTTPS proxy in front of WeeChat. The Android app does not
+implement the Mac app's trust-on-first-use certificate pinning.
+
+For a plain relay, turn off **Use TLS** to connect over `ws://`. Traffic then
+has no TLS encryption; an encrypted VPN can provide transport protection.
+TOTP login still requires TLS. Plain HTTP upload/paste endpoints also work
+through native HTTP when explicitly configured. The WebView keeps its HTTPS
+asset origin, WebCrypto support and mixed-content restrictions.
 
 If your relay restricts WebSocket origins, include the app's origin in the
 existing allowed-origins expression. For an Android-only allowlist:
@@ -104,6 +120,26 @@ The device tests exercise real WebView startup, secure context and native
 defaults, password migration through the bridge, encryption and account
 authentication, Back handling, and notification navigation. Use an emulator or
 test device: these tests create synthetic buffers and temporary stored data.
+
+Networking tests use local servers with no CORS headers to exercise binary
+chunked uploads, PrivateBin ciphertext, plain WebSocket hashed authentication,
+cancellation, redirects, authorization stripping, and rejection of untrusted
+TLS certificates. The optional `liveJirafeauUploadAndDelete` test is skipped by
+default. To run it against an approved host, select a test emulator explicitly:
+
+```sh
+adb -s emulator-5580 install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s emulator-5580 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s emulator-5580 shell am instrument -w -r \
+  -e class 'me.interdo.weave.NativeNetworkTest#liveJirafeauUploadAndDelete' \
+  -e liveUploadUrl https://files.interdo.me/ \
+  me.interdo.weave.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The opt-in test accepts `https://files.interdo.me/` or `https://files.nixsec.se/`,
+uploads a small synthetic file with one-minute expiry, verifies the downloaded
+content and deletes that file using its returned deletion token. It sends no
+relay credentials or conversation data.
 
 ## Versions and distribution
 

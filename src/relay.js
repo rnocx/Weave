@@ -76,7 +76,7 @@ async function buildCredentials(cfg, httpBase, forcePlain = false, timeout = 500
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeout);
   try {
-    const res = await fetch(httpBase + '/handshake', {
+    const res = await networkFetch(httpBase + '/handshake', {
       method: 'POST', signal: ctl.signal,
       body: JSON.stringify({ password_hash_algo: ['pbkdf2+sha512', 'pbkdf2+sha256', 'sha512', 'sha256', 'plain'] }),
     });
@@ -113,7 +113,7 @@ async function probeRelay(cfg, urls, forcePlain) {
   const t = setTimeout(() => ctl.abort(), 6000);
   try {
     const creds = await buildCredentials(cfg, urls.http, forcePlain);
-    const res = await fetch(urls.http + '/version', { headers: { Authorization: 'Basic ' + b64(creds) }, signal: ctl.signal, cache: 'no-store' });
+    const res = await networkFetch(urls.http + '/version', { headers: { Authorization: 'Basic ' + b64(creds) }, signal: ctl.signal, cache: 'no-store' });
     if (res.ok) return { reachable: true, ok: true };
     let error = '';
     try { error = (await res.json()).error || ''; } catch {}
@@ -134,7 +134,7 @@ function loginRejectedHtml(probe, cfg) {
 }
 
 function unreachableHtml(cfg, urls, probe) {
-  if (location.protocol === 'https:' && !cfg.tls) return 'This page is served over HTTPS, so the browser blocks unencrypted <code>ws://</code> connections. Enable TLS on the relay (<code>/relay add tls.api …</code>) or serve Weave over plain HTTP.';
+  if (!hasNativeRelayTransport() && location.protocol === 'https:' && !cfg.tls) return 'This page is served over HTTPS, so the browser blocks unencrypted <code>ws://</code> connections. Enable TLS on the relay (<code>/relay add tls.api …</code>) or serve Weave over plain HTTP.';
   if (probe.reachable && probe.status === 404) {
     return `The server at <code>${esc(urls.http)}</code> answered, but there's no WeeChat API at that path (404). Check the <b>API path</b> under Advanced. ` +
       'If a reverse proxy sits in front of WeeChat, make sure it forwards the path unchanged: WeeChat only accepts its WebSocket at exactly <code>/api</code>. ' +
@@ -147,6 +147,10 @@ function unreachableHtml(cfg, urls, probe) {
   if (probe.ok) return 'The relay accepted the password but refused the WebSocket connection. If a reverse proxy sits in front of it, make sure it forwards the <code>Upgrade</code> and <code>Connection</code> headers. Also check <code>relay.network.websocket_allowed_origins</code> and <code>relay.network.max_clients</code>.';
   let msg = `Could not reach the relay at <code>${esc(urls.ws)}</code>. Check the host and port, and that an <b>api</b> relay is listening (<code>/relay listrelay</code>).`;
   msg += hostHint(cfg.host);
+  if (hasNativeRelayTransport()) {
+    if (cfg.tls) msg += ' The TLS certificate must be trusted by Android. Check the certificate and the device clock.';
+    return msg;
+  }
   msg += ' If the relay is on your local network, allow local network access for this Weave site in your browser’s site settings, then tap Connect. Permission granted to another app or website does not apply to Weave.';
   if (cfg.tls) msg += ` If it uses a self-signed certificate, <a href="${esc(urls.http)}/version" target="_blank" rel="noopener">open it in a new tab</a>, accept the warning, then try again.`;
   return msg;
@@ -186,6 +190,7 @@ function relayAddressSpace(host) {
 
 async function relayNetworkPermission(cfg) {
   const space = relayAddressSpace(cfg.host);
+  if (hasNativeRelayTransport()) return { space, states: [] };
   if (space === 'public' || new URL(relayUrls(cfg).http).origin === location.origin) return { space, states: [] };
   const names = space === 'unknown' ? ['local-network', 'loopback-network'] : [space + '-network'];
   const states = await Promise.all(names.map(async name => {
@@ -243,7 +248,7 @@ async function connect(cfg, { forcePlain = S.forcePlain, userInitiated = false }
   try {
     const protocols = ['api.weechat', 'base64url.bearer.authorization.weechat.' + b64url(creds)];
     if (cfg.totpEnabled) protocols.push('totp.weechat.' + cfg.totp);
-    ws = new WebSocket(urls.ws, protocols);
+    ws = networkSocket(urls.ws, protocols);
   } catch (e) { S.connecting = false; return connectFailed(esc('Could not open WebSocket: ' + e.message)); }
   S.ws = ws;
   let opened = false;
@@ -265,7 +270,7 @@ async function connect(cfg, { forcePlain = S.forcePlain, userInitiated = false }
     S.failures = 0;
     if (forcePlain && !S.forcePlain && cfg.auth !== 'plain') {
       S.forcePlain = true;
-      toast('Your device clock looks wrong, so hashed login was rejected. Signed in with the plain password over TLS instead.', { ms: 9000 });
+      toast(`Your device clock looks wrong, so hashed login was rejected. Signed in with the plain password ${cfg.tls ? 'over TLS' : 'without TLS'} instead.`, { ms: 9000 });
     }
     onConnected();
   };

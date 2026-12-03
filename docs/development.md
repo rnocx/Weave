@@ -84,6 +84,10 @@ Both builds prepare their own assets directly from the shared sources in
 `build/`, adding the Android bridge before the app starts. Browser sources are
 never rewritten. Debug displays `development`, Release displays `VERSION`.
 Device tests exercise the bridge, encrypted passwords, notifications and Back.
+Native-network tests also exercise local HTTP/WebSocket servers, uploads,
+encrypted pastes, cancellation, redirects and TLS rejection. The browser suite
+checks both native-hook selection and the unchanged browser fallback. See the
+[Android checks](../android/README.md#checks) for optional live upload tests.
 
 `sh tools/check-android.sh` combines packaging, both builds, lint and device-test
 compilation, then verifies each APK's actual assets. CI also runs the device

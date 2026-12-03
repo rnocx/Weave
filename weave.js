@@ -497,6 +497,15 @@ const S = {
   confirmPaste: null,
   comp: null,
 };
+/* Optional host transports. A browser keeps its own fetch, XHR and WebSocket
+   implementations; native shells can supply networking outside the WebView. */
+const hasNativeRelayTransport = () => typeof window.__weaveNetwork?.WebSocket === 'function';
+function networkFetch(url, options) {
+  return window.__weaveNetwork?.fetch ? window.__weaveNetwork.fetch(url, options) : fetch(url, options);
+}
+function networkSocket(url, protocols) {
+  return hasNativeRelayTransport() ? new window.__weaveNetwork.WebSocket(url, protocols) : new WebSocket(url, protocols);
+}
 /* ═══════════════════════════════════════════════════════════════════════════
    Connection & protocol
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -575,7 +584,7 @@ async function buildCredentials(cfg, httpBase, forcePlain = false, timeout = 500
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeout);
   try {
-    const res = await fetch(httpBase + '/handshake', {
+    const res = await networkFetch(httpBase + '/handshake', {
       method: 'POST', signal: ctl.signal,
       body: JSON.stringify({ password_hash_algo: ['pbkdf2+sha512', 'pbkdf2+sha256', 'sha512', 'sha256', 'plain'] }),
     });
@@ -612,7 +621,7 @@ async function probeRelay(cfg, urls, forcePlain) {
   const t = setTimeout(() => ctl.abort(), 6000);
   try {
     const creds = await buildCredentials(cfg, urls.http, forcePlain);
-    const res = await fetch(urls.http + '/version', { headers: { Authorization: 'Basic ' + b64(creds) }, signal: ctl.signal, cache: 'no-store' });
+    const res = await networkFetch(urls.http + '/version', { headers: { Authorization: 'Basic ' + b64(creds) }, signal: ctl.signal, cache: 'no-store' });
     if (res.ok) return { reachable: true, ok: true };
     let error = '';
     try { error = (await res.json()).error || ''; } catch {}
@@ -633,7 +642,7 @@ function loginRejectedHtml(probe, cfg) {
 }
 
 function unreachableHtml(cfg, urls, probe) {
-  if (location.protocol === 'https:' && !cfg.tls) return 'This page is served over HTTPS, so the browser blocks unencrypted <code>ws://</code> connections. Enable TLS on the relay (<code>/relay add tls.api …</code>) or serve Weave over plain HTTP.';
+  if (!hasNativeRelayTransport() && location.protocol === 'https:' && !cfg.tls) return 'This page is served over HTTPS, so the browser blocks unencrypted <code>ws://</code> connections. Enable TLS on the relay (<code>/relay add tls.api …</code>) or serve Weave over plain HTTP.';
   if (probe.reachable && probe.status === 404) {
     return `The server at <code>${esc(urls.http)}</code> answered, but there's no WeeChat API at that path (404). Check the <b>API path</b> under Advanced. ` +
       'If a reverse proxy sits in front of WeeChat, make sure it forwards the path unchanged: WeeChat only accepts its WebSocket at exactly <code>/api</code>. ' +
@@ -646,6 +655,10 @@ function unreachableHtml(cfg, urls, probe) {
   if (probe.ok) return 'The relay accepted the password but refused the WebSocket connection. If a reverse proxy sits in front of it, make sure it forwards the <code>Upgrade</code> and <code>Connection</code> headers. Also check <code>relay.network.websocket_allowed_origins</code> and <code>relay.network.max_clients</code>.';
   let msg = `Could not reach the relay at <code>${esc(urls.ws)}</code>. Check the host and port, and that an <b>api</b> relay is listening (<code>/relay listrelay</code>).`;
   msg += hostHint(cfg.host);
+  if (hasNativeRelayTransport()) {
+    if (cfg.tls) msg += ' The TLS certificate must be trusted by Android. Check the certificate and the device clock.';
+    return msg;
+  }
   msg += ' If the relay is on your local network, allow local network access for this Weave site in your browser’s site settings, then tap Connect. Permission granted to another app or website does not apply to Weave.';
   if (cfg.tls) msg += ` If it uses a self-signed certificate, <a href="${esc(urls.http)}/version" target="_blank" rel="noopener">open it in a new tab</a>, accept the warning, then try again.`;
   return msg;
@@ -685,6 +698,7 @@ function relayAddressSpace(host) {
 
 async function relayNetworkPermission(cfg) {
   const space = relayAddressSpace(cfg.host);
+  if (hasNativeRelayTransport()) return { space, states: [] };
   if (space === 'public' || new URL(relayUrls(cfg).http).origin === location.origin) return { space, states: [] };
   const names = space === 'unknown' ? ['local-network', 'loopback-network'] : [space + '-network'];
   const states = await Promise.all(names.map(async name => {
@@ -742,7 +756,7 @@ async function connect(cfg, { forcePlain = S.forcePlain, userInitiated = false }
   try {
     const protocols = ['api.weechat', 'base64url.bearer.authorization.weechat.' + b64url(creds)];
     if (cfg.totpEnabled) protocols.push('totp.weechat.' + cfg.totp);
-    ws = new WebSocket(urls.ws, protocols);
+    ws = networkSocket(urls.ws, protocols);
   } catch (e) { S.connecting = false; return connectFailed(esc('Could not open WebSocket: ' + e.message)); }
   S.ws = ws;
   let opened = false;
@@ -764,7 +778,7 @@ async function connect(cfg, { forcePlain = S.forcePlain, userInitiated = false }
     S.failures = 0;
     if (forcePlain && !S.forcePlain && cfg.auth !== 'plain') {
       S.forcePlain = true;
-      toast('Your device clock looks wrong, so hashed login was rejected. Signed in with the plain password over TLS instead.', { ms: 9000 });
+      toast(`Your device clock looks wrong, so hashed login was rejected. Signed in with the plain password ${cfg.tls ? 'over TLS' : 'without TLS'} instead.`, { ms: 9000 });
     }
     onConnected();
   };
@@ -3173,11 +3187,11 @@ async function uploadLongPaste() {
       key, enc.encode(JSON.stringify({ paste: text })));
     let response;
     try {
-      response = await fetch(host.href, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'JSONHttpRequest' },
+      response = await networkFetch(host.href, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'JSONHttpRequest' },
       body: JSON.stringify({ v: 2, adata, ct: base64(encrypted), meta: { expire: '1week' } }), signal: AbortSignal.timeout(30000) });
     } catch (error) {
       if (error.name === 'TimeoutError') throw new Error('The PrivateBin host took too long to respond.');
-      throw new Error('Could not reach the PrivateBin host from this page. It may block cross-origin uploads (CORS), even when its own website works. Check the browser console for details.');
+      throw new Error(window.__weaveNetwork?.fetch ? 'Could not reach the PrivateBin host. Check the address, connection and TLS certificate.' : 'Could not reach the PrivateBin host from this page. It may block cross-origin uploads (CORS), even when its own website works. Check the browser console for details.');
     }
     if (!response.ok) throw new Error('Host returned ' + response.status);
     const result = await response.json();
@@ -3470,6 +3484,7 @@ const safeFileName = name => String(name).replace(/[^\w.\-]+/g, '_').slice(-80) 
 function corsError(url) {
   let host = url;
   try { host = new URL(url).host; } catch {}
+  if (window.__weaveNetwork?.fetch) return new UploadError(`Can't reach the upload server at ${host}. Check the URL, connection and TLS certificate.`);
   const origin = location.origin === 'null' ? 'file://' : location.origin;
   return new UploadError(`Can't talk to the upload server at ${host}. Check the URL, and that the server allows this page (${origin}) with an Access-Control-Allow-Origin header on script.php — see the README.`);
 }
@@ -3487,6 +3502,7 @@ function xhrPost(url, fields, opts) {
   return xhrSend(url, fd, opts);
 }
 function xhrSend(url, body, { onProgress, up } = {}) {
+  if (window.__weaveNetwork?.upload) return window.__weaveNetwork.upload(url, body, { onProgress, up });
   return new Promise((resolve, reject) => {
     if (up?.cancelled) return reject(new DOMException('Upload cancelled', 'AbortError'));
     const xhr = new XMLHttpRequest();
@@ -3502,7 +3518,7 @@ function xhrSend(url, body, { onProgress, up } = {}) {
 
 async function jirafeauInfo(base) {
   if (UP.info?.base === base) return UP.info;
-  const get = q => fetch(`${base}script.php?${q}`, { cache: 'no-store' }).then(r => r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)));
+  const get = q => networkFetch(`${base}script.php?${q}`, { cache: 'no-store' }).then(r => r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)));
   let cap, max, ver;
   try { [cap, max, ver] = await Promise.all(['get_capacity', 'get_maximal_upload_size', 'get_version'].map(get)); }
   catch { throw corsError(base); }
@@ -4707,8 +4723,8 @@ function init() {
     if (!cfg.host) { $('#cError').textContent = 'Enter the relay host.'; $('#cError').hidden = false; return; }
     if (cfg.port && !/^\d{1,5}$/.test(cfg.port)) { $('#cError').textContent = 'Port must be a number.'; $('#cError').hidden = false; return; }
     const blocked = [1,7,9,11,13,15,17,19,20,21,22,23,25,37,42,43,53,69,77,79,87,95,101,102,103,104,109,110,111,113,115,117,119,123,135,137,139,143,161,179,389,427,465,512,513,514,515,526,530,531,532,540,548,554,556,563,587,601,636,989,990,993,995,1719,1720,1723,2049,3659,4045,5060,5061,6000,6566,6665,6666,6667,6668,6669,6697,10080];
-    if (blocked.includes(+cfg.port)) { $('#cError').textContent = `Browsers refuse to connect to port ${cfg.port}. Use another relay port, e.g. 9000.`; $('#cError').hidden = false; return; }
-    if (!cfg.tls && location.protocol === 'https:' && !isLoopback(cfg.host)) { $('#cError').textContent = 'This page uses HTTPS, so browsers only allow secure relays. Turn on "Use TLS (wss://)"; the relay needs a TLS certificate (tls.api, or a proxy in front of it).'; $('#cError').hidden = false; return; }
+    if (!hasNativeRelayTransport() && blocked.includes(+cfg.port)) { $('#cError').textContent = `Browsers refuse to connect to port ${cfg.port}. Use another relay port, e.g. 9000.`; $('#cError').hidden = false; return; }
+    if (!cfg.tls && !hasNativeRelayTransport() && location.protocol === 'https:' && !isLoopback(cfg.host)) { $('#cError').textContent = 'This page uses HTTPS, so browsers only allow secure relays. Turn on "Use TLS (wss://)"; the relay needs a TLS certificate (tls.api, or a proxy in front of it).'; $('#cError').hidden = false; return; }
     setConnecting(true);
     S.everConnected = false;
     S.forcePlain = false;

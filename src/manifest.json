@@ -1,5 +1,6 @@
 [
   "core.js",
+  "network.js",
   "relay.js",
   "buffers.js",
   "sidebar.js",

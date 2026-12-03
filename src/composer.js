@@ -32,11 +32,11 @@ async function uploadLongPaste() {
       key, enc.encode(JSON.stringify({ paste: text })));
     let response;
     try {
-      response = await fetch(host.href, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'JSONHttpRequest' },
+      response = await networkFetch(host.href, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'JSONHttpRequest' },
       body: JSON.stringify({ v: 2, adata, ct: base64(encrypted), meta: { expire: '1week' } }), signal: AbortSignal.timeout(30000) });
     } catch (error) {
       if (error.name === 'TimeoutError') throw new Error('The PrivateBin host took too long to respond.');
-      throw new Error('Could not reach the PrivateBin host from this page. It may block cross-origin uploads (CORS), even when its own website works. Check the browser console for details.');
+      throw new Error(window.__weaveNetwork?.fetch ? 'Could not reach the PrivateBin host. Check the address, connection and TLS certificate.' : 'Could not reach the PrivateBin host from this page. It may block cross-origin uploads (CORS), even when its own website works. Check the browser console for details.');
     }
     if (!response.ok) throw new Error('Host returned ' + response.status);
     const result = await response.json();

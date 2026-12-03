@@ -10,7 +10,9 @@ Older entries are grouped by date. macOS release builds use the same version.
 - Android app sharing the web UI, with Keystore-backed passwords, native
   notifications, document picking, link sharing, and system Back handling.
   Includes Debug/Release APK builds, packaging checks and emulator tests.
-  Requires a trusted TLS relay; background notifications remain best-effort.
+  Includes native HTTP/WebSocket networking, optional plain relays, and uploads
+  and encrypted pastes without server CORS requirements. TLS certificates are
+  validated; background notifications remain best-effort.
 
 ### Fixed
 - Use `VERSION` for macOS release metadata and version labels. Debug builds show

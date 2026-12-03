@@ -3,12 +3,13 @@
 Edit these files, then run `python3 tools/build-web.py` (or `npm run build`).
 The script joins them in `manifest.json` order and writes the root `weave.js`.
 That generated file is committed so a checkout can still be opened directly
-without installing development tools. The website, download and macOS app all
+without installing development tools. The website, download and native apps all
 use the same bundle; deployment and native builds regenerate it automatically.
 
 | File | Responsibility |
 | --- | --- |
 | `core.js` | Utilities, storage, deployment defaults, settings, colours and shared state |
+| `network.js` | Optional native HTTP/WebSocket hooks with browser transport fallbacks |
 | `relay.js` | Credentials, local-network permissions, connections, requests and reconnects |
 | `buffers.js` | Buffer models, history loading, filtering and relay event handling |
 | `sidebar.js` | Buffer switching, sidebar ordering, read actions, header and composer state |

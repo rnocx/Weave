@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
         private set
     private lateinit var notifications: NativeNotifications
     private lateinit var secrets: NativeSecrets
+    private lateinit var network: NativeNetwork
     private val secretWorker = Executors.newSingleThreadExecutor()
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var permissionReply: ((String) -> Unit)? = null
@@ -75,6 +76,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         notifications = NativeNotifications(this)
         secrets = NativeSecrets(this)
+        network = NativeNetwork(this)
         pendingBuffer = intent.getStringExtra(NativeNotifications.EXTRA_BUFFER)
         root = FrameLayout(this).apply { setBackgroundColor(Color.rgb(17, 19, 24)) }
         setContentView(root)
@@ -104,6 +106,10 @@ class MainActivity : ComponentActivity() {
         val assets = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                pageReady = false
+                network.reset()
+            }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 if (request.url.host != ASSET_HOST) return null
                 val packaged = request.url.path in setOf("/assets/index.html", "/assets/weave.css", "/assets/weave.js", "/assets/NativeBridge.js", "/assets/android.css")
@@ -122,6 +128,7 @@ class MainActivity : ComponentActivity() {
             }
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 rendererGone = true
+                network.reset()
                 pageReady = false
                 root.removeView(view)
                 view.destroy()
@@ -203,6 +210,16 @@ class MainActivity : ComponentActivity() {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) reply.postMessage(response.toString())
         }
         val type = message.optString("type")
+        if (type in setOf("httpBody", "httpChunk", "httpSend", "httpCancel", "wsOpen", "wsSend", "wsClose")) {
+            try {
+                network.handle(message, { result, error -> respond(result, error) }, { event ->
+                    if (!isDestroyed && !rendererGone && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                        reply.postMessage(JSONObject().put("network", event).toString())
+                    }
+                })
+            } catch (_: Exception) { respond(error = "Invalid native network request") }
+            return
+        }
         if (type in setOf("secretGet", "secretSet", "secretDelete")) {
             secretWorker.execute {
                 try {
@@ -296,6 +313,7 @@ class MainActivity : ComponentActivity() {
         fileCallback?.onReceiveValue(null)
         permissionReply = null
         secretWorker.shutdown()
+        if (::network.isInitialized) network.close()
         if (::webView.isInitialized && !rendererGone) {
             root.removeView(webView)
             webView.destroy()

@@ -150,8 +150,8 @@ function init() {
     if (!cfg.host) { $('#cError').textContent = 'Enter the relay host.'; $('#cError').hidden = false; return; }
     if (cfg.port && !/^\d{1,5}$/.test(cfg.port)) { $('#cError').textContent = 'Port must be a number.'; $('#cError').hidden = false; return; }
     const blocked = [1,7,9,11,13,15,17,19,20,21,22,23,25,37,42,43,53,69,77,79,87,95,101,102,103,104,109,110,111,113,115,117,119,123,135,137,139,143,161,179,389,427,465,512,513,514,515,526,530,531,532,540,548,554,556,563,587,601,636,989,990,993,995,1719,1720,1723,2049,3659,4045,5060,5061,6000,6566,6665,6666,6667,6668,6669,6697,10080];
-    if (blocked.includes(+cfg.port)) { $('#cError').textContent = `Browsers refuse to connect to port ${cfg.port}. Use another relay port, e.g. 9000.`; $('#cError').hidden = false; return; }
-    if (!cfg.tls && location.protocol === 'https:' && !isLoopback(cfg.host)) { $('#cError').textContent = 'This page uses HTTPS, so browsers only allow secure relays. Turn on "Use TLS (wss://)"; the relay needs a TLS certificate (tls.api, or a proxy in front of it).'; $('#cError').hidden = false; return; }
+    if (!hasNativeRelayTransport() && blocked.includes(+cfg.port)) { $('#cError').textContent = `Browsers refuse to connect to port ${cfg.port}. Use another relay port, e.g. 9000.`; $('#cError').hidden = false; return; }
+    if (!cfg.tls && !hasNativeRelayTransport() && location.protocol === 'https:' && !isLoopback(cfg.host)) { $('#cError').textContent = 'This page uses HTTPS, so browsers only allow secure relays. Turn on "Use TLS (wss://)"; the relay needs a TLS certificate (tls.api, or a proxy in front of it).'; $('#cError').hidden = false; return; }
     setConnecting(true);
     S.everConnected = false;
     S.forcePlain = false;
