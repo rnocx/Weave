@@ -4,7 +4,7 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
-## Unreleased
+## 1.2.6 — 2026-12-04
 
 ### Added
 - Honour WeeChat's `nicklist_away` colour for away members and
@@ -13,6 +13,7 @@ Older entries are grouped by date. macOS release builds use the same version.
   join, leave, change nick or return from away, and follow configuration changes.
 
 ### Fixed
+- Keep “Retry now” on one line inside the reconnecting banner on narrow screens.
 - Handle WeeChat's `buffer_line_removed` events so shrinking `/fset`, `/script`
   and other free-content buffers discard stale rows and selected scripts.
   Keep row counts consistent when positions are removed, reused or updated.
