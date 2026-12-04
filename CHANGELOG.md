@@ -6,6 +6,12 @@ Older entries are grouped by date. macOS release builds use the same version.
 
 ## Unreleased
 
+### Added
+- Honour WeeChat's `nicklist_away` colour for away members and
+  `chat_nick_offline` for nicknames in channel history, including `/me` actions,
+  when `weechat.look.color_nick_offline` is enabled. Update colours as members
+  join, leave, change nick or return from away, and follow configuration changes.
+
 ### Fixed
 - Handle WeeChat's `buffer_line_removed` events so shrinking `/fset`, `/script`
   and other free-content buffers discard stale rows and selected scripts.

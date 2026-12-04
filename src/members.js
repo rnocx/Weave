@@ -4,6 +4,63 @@
 const NICK_RANKS = [['~', 'Owners'], ['&', 'Admins'], ['@', 'Operators'], ['%', 'Half-ops'], ['+', 'Voiced']];
 function nickRank(n) { const p = (n.prefix || '').trim(); const i = NICK_RANKS.findIndex(r => p.includes(r[0])); return i < 0 ? NICK_RANKS.length : i; }
 
+const NICK_STYLE_OPTIONS = ['weechat.look.color_nick_offline', 'weechat.color.chat_nick_offline', 'weechat.color.nicklist_away'];
+const NICK_STYLE = { enabled: null, ansi: '', awayAnsi: null, pending: null, epoch: 0, dirty: false };
+function resetNickStyle() {
+  NICK_STYLE.epoch++; NICK_STYLE.enabled = null; NICK_STYLE.ansi = ''; NICK_STYLE.awayAnsi = null; NICK_STYLE.pending = null; NICK_STYLE.dirty = false;
+}
+function isAwayNick(nick) { return /^(?:weechat\.color\.)?nicklist_away$/.test(nick?.color_name || ''); }
+function offlineNickColor(b, nick) {
+  if (!nick || NICK_STYLE.enabled !== true || b?.lv.plugin !== 'irc' || b.lv.type !== 'channel' || !b.nicklist || !b.nicksLoaded) return null;
+  if (!b.nickNames) b.nickNames = new Set([...b.nicks.values()].map(n => ircFold(n.name)));
+  return b.nickNames.has(ircFold(nick)) ? null : (ansiFg(NICK_STYLE.ansi) || 'var(--text)');
+}
+function nicklistChanged(b) {
+  b.nickNames = null;
+  if (b.id !== S.active) return;
+  scheduleNicklist();
+  if (NICK_STYLE.enabled === true) scheduleRerender();
+}
+
+// Resolve colors in WeeChat itself, including palette aliases. This snapshot
+// works on stable relays too, without printing config queries into chat.
+function readNickStyle() {
+  if (!S.connected) return Promise.resolve();
+  if (NICK_STYLE.pending) return NICK_STYLE.pending;
+  const ws = S.ws;
+  const pending = (async () => {
+    do {
+      NICK_STYLE.dirty = false;
+      const epoch = NICK_STYLE.epoch;
+      const b = [...S.buffers.values()].find(buffer => buffer.lv.plugin === 'core') || activeBuf();
+      if (!b) return;
+      const token = 'nick' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+      const color = '${base_encode:64,${modifier:color_encode_ansi,,${color:chat_nick_offline}}}';
+      const awayColor = '${base_encode:64,${modifier:color_encode_ansi,,${color:nicklist_away}}}';
+      try {
+        await request('POST', '/api/input', { buffer_name: b.name,
+          command: '/eval /buffer set localvar_set_weave_nick_style ' + token + ':${if:${weechat.look.color_nick_offline}?1:0}:' + color + ':' + awayColor });
+        await new Promise(resolve => setTimeout(resolve, 50));
+        if (ws !== S.ws || !S.connected) return;
+        const response = await request('GET', `/api/buffers/${b.id}?lines=0&nicks=false`);
+        if (ws !== S.ws || !S.connected) return;
+        if (epoch !== NICK_STYLE.epoch) continue;
+        const raw = response.body?.local_variables?.weave_nick_style;
+        const match = typeof raw === 'string' && raw.match(new RegExp('^' + token + ':([01]):([A-Za-z0-9+/]*={0,2}):([A-Za-z0-9+/]*={0,2})$'));
+        if (!match) return;
+        const ansi = atob(match[2]), awayAnsi = atob(match[3]);
+        if (![ansi, awayAnsi].every(value => /^(?:\x1b\[[0-9;]*m)*$/.test(value))) return;
+        const enabled = match[1] === '1';
+        const changed = enabled !== NICK_STYLE.enabled || ansi !== NICK_STYLE.ansi || awayAnsi !== NICK_STYLE.awayAnsi;
+        NICK_STYLE.enabled = enabled; NICK_STYLE.ansi = ansi; NICK_STYLE.awayAnsi = awayAnsi;
+        if (changed) { scheduleRerender(); scheduleNicklist(); }
+      } catch { return; }
+    } while (NICK_STYLE.dirty && ws === S.ws && S.connected);
+  })().finally(() => { if (NICK_STYLE.pending === pending) NICK_STYLE.pending = null; });
+  NICK_STYLE.pending = pending;
+  return pending;
+}
+
 function renderNicklist() {
   const b = activeBuf();
   const nl = $('#nicklist');
@@ -43,9 +100,9 @@ function renderNicklist() {
       rank = r;
       html += `<div class="nl-sec">${r < NICK_RANKS.length ? NICK_RANKS[r][1] : 'Members'} — ${perRank[r]}</div>`;
     }
-    const col = nickCss(n.name, n.color);
-    const away = /\b(away|darkgray|8)\b/.test(n.color_name || '') ? ' away' : '';
-    html += `<button class="nk${away}" type="button" data-nick="${esc(n.name)}">` +
+    const away = isAwayNick(n);
+    const col = away ? (ansiFg(NICK_STYLE.awayAnsi ?? n.color) || 'var(--text)') : nickCss(n.name, n.color);
+    html += `<button class="nk${away ? ' away' : ''}" type="button" data-nick="${esc(n.name)}"${away ? ` title="Away" aria-label="${esc(n.name)} (away)"` : ''}>` +
       `<span class="nk-pf" style="${n.prefix_color ? 'color:' + (ansiFg(n.prefix_color) || 'inherit') : ''}">${esc((n.prefix || '').trim())}</span>` +
       `<span class="nk-name"${col ? ` style="color:${col}"` : ''}>${esc(n.name)}</span></button>`;
   }

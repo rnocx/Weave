@@ -390,25 +390,35 @@ function mediaHtml(url, kind) {
     : `<span class="media"><video src="${esc(url)}" controls preload="metadata"></video></span>`;
 }
 
-function renderAnsi(str, { links = true } = {}) {
+function renderAnsi(str, { links = true, foreground = null, foregroundNick = null } = {}) {
   if (!str) return '';
-  let html = '';
+  let html = '', offset = 0;
+  const nickStart = foregroundNick ? stripAnsi(str).indexOf(foregroundNick) : -1;
   for (const { t, s } of ansiSegments(str)) {
     if (!t) continue;
-    const inner = links ? linkify(t) : esc(t);
-    let fg = s.fg, bg = s.bg;
-    if (s.r) { fg = bg || { p: 15 }; bg = s.fg || { p: 0 }; }
-    const style = [], cls = [];
-    if (fg) style.push('color:' + colorCss(fg));
-    if (bg) style.push('background:' + (bg.p != null ? `color-mix(in srgb,var(--a${bg.p}) 35%,transparent)` : colorCss(bg)), 'border-radius:3px');
-    if (s.b) cls.push('a-b');
-    if (s.d) cls.push('a-d');
-    if (s.i) cls.push('a-i');
-    if (s.u) cls.push('a-u');
-    if (s.s) cls.push('a-s');
-    html += (style.length || cls.length)
-      ? `<span${cls.length ? ` class="${cls.join(' ')}"` : ''}${style.length ? ` style="${style.join(';')}"` : ''}>${inner}</span>`
-      : inner;
+    const start = clamp(nickStart - offset, 0, t.length);
+    const end = clamp(nickStart + (foregroundNick?.length || 0) - offset, 0, t.length);
+    const parts = nickStart < 0 ? [[t, foregroundNick ? null : foreground]] :
+      [[t.slice(0, start), null], [t.slice(start, end), foreground], [t.slice(end), null]];
+    offset += t.length;
+    for (const [text, forcedColor] of parts) {
+      if (!text) continue;
+      let inner = links ? linkify(text) : esc(text);
+      if (foregroundNick && forcedColor) inner = `<span class="nick offline" data-nick="${esc(foregroundNick)}" title="Not in this channel">${inner}</span>`;
+      let fg = s.fg, bg = s.bg;
+      if (s.r) { fg = bg || { p: 15 }; bg = s.fg || { p: 0 }; }
+      const style = [], cls = [];
+      if (forcedColor || fg) style.push('color:' + (forcedColor || colorCss(fg)));
+      if (bg) style.push('background:' + (bg.p != null ? `color-mix(in srgb,var(--a${bg.p}) 35%,transparent)` : colorCss(bg)), 'border-radius:3px');
+      if (s.b) cls.push('a-b');
+      if (s.d) cls.push('a-d');
+      if (s.i) cls.push('a-i');
+      if (s.u) cls.push('a-u');
+      if (s.s) cls.push('a-s');
+      html += (style.length || cls.length)
+        ? `<span${cls.length ? ` class="${cls.join(' ')}"` : ''}${style.length ? ` style="${style.join(';')}"` : ''}>${inner}</span>`
+        : inner;
+    }
   }
   return html;
 }

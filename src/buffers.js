@@ -2,7 +2,7 @@
 function makeBuffer(raw, prev) {
   const id = String(raw.id);
   const b = {
-    id, lines: [], nicks: new Map(), nicksLoaded: false, unread: 0, mentions: 0,
+    id, lines: [], nicks: new Map(), nickNames: null, nicksLoaded: false, unread: 0, mentions: 0,
     lastReadId: null, firstLineUnread: false, linesCount: null, linesFiltered: null,
     draft: '', filterBusy: false, filterEnabled: null, filterReadPromise: null, filterRefreshNeeded: false, filterRefreshPromise: null,
     fetched: 0, hasMore: false, loadingMore: false, renderCount: RENDER_WINDOW, renderStart: 0,
@@ -77,6 +77,7 @@ function ensureLoaded(b) {
     b.fetched = INIT_LINES;
     b.hasMore = hasOlderHistory(b, got, INIT_LINES, visibleCount);
     b.nicks = new Map();
+    b.nickNames = null;
     if (raw.nicklist_root) collectNicks(raw.nicklist_root, b.nicks);
     b.nicksLoaded = true;
     b.lazy = false;
@@ -227,6 +228,7 @@ function refreshBufferFilterHistory(b) {
 
 function refreshFilterState() {
   if (!S.connected || document.hidden) return;
+  readNickStyle().catch(() => {});
   if (S.smartFilterLegacy && !S.smartFilterBusy) readSmartFilter().catch(() => {});
   const b = activeBuf();
   if (b?.filterRefreshNeeded && !b.filterBusy) refreshBufferFilterHistory(b).catch(() => {});
@@ -339,6 +341,11 @@ function handleEvent(msg) {
       break;
     }
     case 'option_changed': case 'option_removed': {
+      if (NICK_STYLE_OPTIONS.includes(body?.name) || body?.name?.startsWith('weechat.palette.')) {
+        NICK_STYLE.epoch++; NICK_STYLE.dirty = true;
+        readNickStyle().catch(() => {});
+        break;
+      }
       if (body?.name !== 'irc.look.smart_filter') break;
       S.smartFilterRead++;
       S.smartFilter = msg.event_name === 'option_changed' && typeof body.value === 'boolean' ? body.value : null;
@@ -462,14 +469,14 @@ function handleEvent(msg) {
       const b = S.buffers.get(bid);
       if (!b || !body || !b.nicksLoaded) return;   // members not loaded yet: fetched fresh on open
       b.nicks.set(String(body.id), body);
-      if (b.id === S.active) scheduleNicklist();
+      nicklistChanged(b);
       break;
     }
     case 'nicklist_nick_removing': {
       const b = S.buffers.get(bid);
       if (!b || !body || !b.nicksLoaded) return;   // members not loaded yet: fetched fresh on open
       b.nicks.delete(String(body.id));
-      if (b.id === S.active) scheduleNicklist();
+      nicklistChanged(b);
       break;
     }
     case 'nicklist_group_removing': {
@@ -477,7 +484,7 @@ function handleEvent(msg) {
       if (!b || !body || !b.nicksLoaded) return;   // members not loaded yet: fetched fresh on open
       const gid = String(body.id);
       for (const [k, n] of b.nicks) if (String(n.parent_group_id) === gid) b.nicks.delete(k);
-      if (b.id === S.active) scheduleNicklist();
+      nicklistChanged(b);
       break;
     }
     case 'upgrade': toast('WeeChat is upgrading…'); break;
