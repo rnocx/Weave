@@ -111,6 +111,56 @@ async function main() {
     if (!modern) await page.evaluate(() => readSmartFilter());
     await page.waitForFunction(() => S.smartFilter === true);
     await require('./irc-tools-live-fixture.cjs')(page, request, core);
+    if (modern) {
+      await command(core.id, '/plugin load fset');
+      await command(core.id, '/set plugins.var.weave.free_keep first');
+      await command(core.id, '/set plugins.var.weave.free_drop second');
+      await command(core.id, '/fset plugins.var.weave.free_*');
+      const free = (await request('GET', '/api/buffers?lines=0')).body.find(buffer => buffer.name === 'fset.fset');
+      assert.ok(free, 'the isolated relay provides a real free-content buffer');
+      await page.waitForFunction(id => S.buffers.get(id)?.lines.length >= 2, String(free.id));
+      await page.evaluate(id => activate(id), String(free.id));
+      const before = await page.evaluate(() => activeBuf().lines.length);
+      const events = [];
+      const receive = event => {
+        const message = JSON.parse(event.data);
+        if (String(message.buffer_id) === String(free.id)) events.push(message);
+      };
+      observer.addEventListener('message', receive);
+      await request('POST', '/api/sync', { sync: true });
+      // Changing the filter clears the whole buffer. Removing a matching
+      // option instead redraws in place and deletes only the trailing rows.
+      await command(core.id, '/unset plugins.var.weave.free_drop');
+      await page.waitForFunction(({ id, count }) => S.buffers.get(id)?.lines.length < count,
+        { id: String(free.id), count: before });
+      const smaller = (await request('GET', `/api/buffers/${free.id}?lines=-10000`)).body;
+      assert.ok(smaller.lines.length > 0 && smaller.lines.length < before, 'filtering shrinks the live fset list');
+      await page.waitForFunction(({ id, count }) => S.buffers.get(id)?.lines.length === count,
+        { id: String(free.id), count: smaller.lines.length });
+      assert.deepEqual(await page.evaluate(() => activeBuf().lines.map(line => [line.id, line.y, line.message]).sort((a, b) => a[1] - b[1])),
+        smaller.lines.map(line => [line.id, line.y, line.message]).sort((a, b) => a[1] - b[1]));
+      assert.equal(await page.evaluate(() => activeBuf().linesCount), smaller.lines_count);
+      assert.ok(events.some(event => event.event_name === 'buffer_line_removed'), 'the server sent the new removal event');
+      observer.removeEventListener('message', receive);
+      await page.waitForFunction(count => document.querySelectorAll('#msgs .row.free').length === count, smaller.lines.length);
+      console.log('Live free-content events: removing a matching option shrinks real /fset rows and matches the server snapshot.');
+      const metadata = [];
+      const receiveMetadata = event => {
+        const message = JSON.parse(event.data);
+        if (message.body?.name?.startsWith('relay.relay')) metadata.push(message);
+      };
+      observer.addEventListener('message', receiveMetadata);
+      await command(core.id, '/relay');
+      await command(core.id, '/relay raw');
+      await page.waitForFunction(() => ['relay.relay.list', 'relay.relay_raw'].every(name =>
+        [...S.buffers.values()].some(buffer => buffer.name === name && buffer.lines.length === 0)));
+      await request('GET', '/api/version');
+      assert.ok(metadata.some(event => event.body.name === 'relay.relay.list'));
+      assert.ok(metadata.some(event => event.body.name === 'relay.relay_raw'));
+      assert.ok(metadata.every(event => event.body_type === 'buffer' && !(event.body.lines?.length)));
+      observer.removeEventListener('message', receiveMetadata);
+      console.log('Live relay metadata: list/raw buffers arrive without their traffic lines.');
+    }
     assert.deepEqual(errors, []);
     console.log(`Live WeeChat ${version.weechat_version} / API ${version.relay_api_version}: hashed login, history paging${modern ? ', counts and filter events' : ', stable fallbacks'}, and global option changes passed.`);
   } finally {

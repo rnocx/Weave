@@ -404,6 +404,26 @@ function handleEvent(msg) {
       break;
     }
     case 'buffer_line_added': onLineAdded(bid, body); break;
+    case 'buffer_line_removed': {
+      const b = S.buffers.get(bid);
+      // WeeChat removes trailing free-content rows by id. Clearing an interior
+      // row instead arrives as buffer_line_data_changed with an empty message.
+      if (!b || b.type !== 'free' || body?.id == null) return;
+      const i = b.lines.findIndex(l => l.id != null && String(l.id) === String(body.id));
+      if (i < 0) return;
+      const [removed] = b.lines.splice(i, 1);
+      b.fetched = b.lines.length;
+      b.hasMore = false;
+      if (b.linesCount != null) b.linesCount = Math.max(0, b.linesCount - 1);
+      if (b.linesFiltered != null && removed.displayed === false) b.linesFiltered = Math.max(0, b.linesFiltered - 1);
+      if (b.scriptSelY === removed.y) b.scriptSelY = null;
+      if (b.id === S.active) {
+        if (b.lv.plugin === 'fset' && S.fsetSelY === removed.y) S.fsetSelY = null;
+        if (S.search) { refreshSearchHits(b); updateSearchUI(); }
+        scheduleRerender();
+      }
+      break;
+    }
     case 'buffer_line_data_changed': {
       const b = S.buffers.get(bid);
       if (!b || !body) return;
@@ -476,7 +496,15 @@ function onLineAdded(bid, line) {
   if ((line.tags || []).some(tag => ['irc_mode', 'irc_221', 'irc_381', 'irc_385'].includes(tag))) readOperatorStatus(b);
   if (b.type === 'free') {
     const i = b.lines.findIndex(l => l.y === line.y);
-    if (i >= 0) b.lines[i] = line; else b.lines.push(line);
+    if (i >= 0) {
+      if (b.linesFiltered != null) b.linesFiltered += Number(line.displayed === false) - Number(b.lines[i].displayed === false);
+      b.lines[i] = line;
+    } else {
+      b.lines.push(line);
+      if (b.linesCount != null) b.linesCount++;
+      if (b.linesFiltered != null && line.displayed === false) b.linesFiltered++;
+    }
+    b.fetched = b.lines.length;
     if (b.id === S.active) scheduleRerender();
     return;
   }
