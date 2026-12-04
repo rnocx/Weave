@@ -83,28 +83,44 @@ module.exports = async function checkIrcTools(page, request, core) {
     await page.waitForFunction(() => !!document.querySelector('#msgs .row.act'));
     current.write(':alice!alice@host.example AWAY :Out for lunch\r\n');
     await page.waitForFunction(() => document.querySelector('.nk[data-nick="alice"]')?.classList.contains('away'));
+    assert.equal(await page.locator('.nk[data-nick="alice"] .nk-status').textContent(), '(away)');
+    assert.equal(await page.locator('#msgs .nick[data-nick="alice"]').first().textContent(), 'alice', 'away is shown only in the member list');
     assert.equal(await page.locator('#msgs .row:not(.act) .nick[data-nick="alice"]').getAttribute('class'), 'nick', 'away does not imply offline');
     const awayColor = await page.locator('.nk[data-nick="alice"] .nk-name').evaluate(el => getComputedStyle(el).color);
     assert.equal(awayColor, await page.evaluate(() => {
       const el = document.createElement('span'); el.style.color = colorCss({ rgb: xterm256(27) }); document.body.append(el);
       const color = getComputedStyle(el).color; el.remove(); return color;
     }));
-    await command('/set weechat.color.nicklist_away 46');
+    await command('/set weechat.color.nicklist_away _46');
     await page.evaluate(() => readNickStyle());
     const updatedAwayColor = await page.evaluate(() => {
       const el = document.createElement('span'); el.style.color = colorCss({ rgb: xterm256(46) }); document.body.append(el);
       const color = getComputedStyle(el).color; el.remove(); return color;
     });
     await page.waitForFunction(color => getComputedStyle(document.querySelector('.nk[data-nick="alice"] .nk-name')).color === color, updatedAwayColor);
+    assert.equal(await page.locator('.nk[data-nick="alice"] .nk-name .a-u').textContent(), 'alice', 'away colors preserve configured underline in the member list');
+    assert.equal(await page.locator('#msgs .nick[data-nick="alice"] .a-u').count(), 0, 'away attributes do not affect chat history');
     current.write(':alice!alice@host.example AWAY\r\n');
     await page.waitForFunction(() => !document.querySelector('.nk[data-nick="alice"]').classList.contains('away'));
+    assert.equal(await page.locator('.nk[data-nick="alice"] .nk-status').count(), 0);
     current.write(':alice!alice@host.example PART #tools :Leaving\r\n');
     await page.waitForFunction(() => document.querySelector('#msgs .nick[data-nick="alice"]').classList.contains('offline'));
-    assert.equal(await page.locator('#msgs .row:not(.act) .nick[data-nick="alice"] span').evaluate(el => getComputedStyle(el).color), 'rgb(255, 0, 0)');
+    assert.equal(await page.locator('#msgs .row:not(.act) .nick[data-nick="alice"] > span').evaluate(el => getComputedStyle(el).color), 'rgb(255, 0, 0)');
     await page.waitForFunction(() => document.querySelector('#msgs .row.act .nick.offline')?.textContent === 'alice');
     assert.equal(await page.locator('#msgs .row.act .nick.offline').evaluate(el => getComputedStyle(el).color), 'rgb(255, 0, 0)');
+    await command('/set weechat.color.chat_nick_offline _9');
+    await page.evaluate(() => readNickStyle());
+    await page.waitForFunction(() => !!document.querySelector('#msgs .row:not(.act) .nick.offline .a-u'));
+    const underlined = page.locator('#msgs .row:not(.act) .nick.offline .a-u');
+    assert.equal(await underlined.evaluate(el => getComputedStyle(el).textDecorationLine), 'underline');
+    assert.equal(await underlined.evaluate(el => getComputedStyle(el).color), await page.evaluate(() => {
+      const el = document.createElement('span'); el.style.color = colorCss({ p: 9 }); document.body.append(el);
+      const color = getComputedStyle(el).color; el.remove(); return color;
+    }));
+    assert.equal(await page.locator('#msgs .row.act .tx .a-u').textContent(), 'alice', 'only the action nickname gets the configured underline');
     current.write(':alice!alice@host.example JOIN :#tools\r\n');
     await page.waitForFunction(() => !document.querySelector('#msgs .nick[data-nick="alice"]').classList.contains('offline'));
+    assert.equal(await page.locator('#msgs .row:not(.act) .nick[data-nick="alice"] .a-u').count(), 0, 'rejoining removes the offline underline');
     current.write(':alice!alice@host.example NICK :alice-new\r\n');
     await page.waitForFunction(() => document.querySelector('#msgs .nick[data-nick="alice"]').classList.contains('offline'));
     current.write(':alice-new!alice@host.example PRIVMSG #tools :WEAVE_PRESENCE_RENAMED\r\n');

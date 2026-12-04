@@ -99,7 +99,7 @@ function lineHtml(ctx, l) {
     if (c.notice) cls += ' notice';
     learnNickColor(c.nick, l.prefix);
     const offline = offlineNickColor(b, c.nick);
-    pf = cont ? '' : `<span class="nick${offline ? ' offline' : ''}" data-nick="${esc(c.nick || '')}"${offline ? ' title="Not in this channel"' : ''}>${renderAnsi(l.prefix, { links: false, foreground: offline })}</span>`;
+    pf = cont ? '' : `<span class="nick${offline ? ' offline' : ''}" data-nick="${esc(c.nick || '')}"${offline ? ' title="Not in this channel"' : ''}>${renderAnsi(l.prefix, { links: false, foreground: offline, foregroundStyle: offline ? ansiStyle(NICK_STYLE.ansi) : null })}</span>`;
     ctx.nick = c.notice ? null : c.nick;
     ctx.date = +d;
   } else {
@@ -107,7 +107,7 @@ function lineHtml(ctx, l) {
     if (c.kind === 'action') {
       cls += ' act first'; pf = '<span>•</span>';
       const offline = offlineNickColor(b, c.nick);
-      if (offline) tx = renderAnsi(l.message, { foreground: offline, foregroundNick: c.nick });
+      if (offline) tx = renderAnsi(l.message, { foreground: offline, foregroundNick: c.nick, foregroundStyle: ansiStyle(NICK_STYLE.ansi) });
     }
     else if (c.kind === 'event') { cls += ' ev'; pf = `<span class="ev-ico ev-${c.ev}">${ico(EV_ICON[c.ev])}</span>`; }
     else { cls += ' sys first'; pf = renderAnsi(l.prefix, { links: false }); }
