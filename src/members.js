@@ -104,7 +104,7 @@ function renderNicklist() {
     const col = away ? (ansiFg(NICK_STYLE.awayAnsi ?? n.color) || 'var(--text)') : nickCss(n.name, n.color);
     html += `<button class="nk${away ? ' away' : ''}" type="button" data-nick="${esc(n.name)}"${away ? ` title="Away" aria-label="${esc(n.name)} (away)"` : ''}>` +
       `<span class="nk-pf" style="${n.prefix_color ? 'color:' + (ansiFg(n.prefix_color) || 'inherit') : ''}">${esc((n.prefix || '').trim())}</span>` +
-      `<span class="nk-name"${col ? ` style="color:${col}"` : ''}>${esc(n.name)}</span></button>`;
+      `<span class="nk-name"${col ? ` style="color:${col}"` : ''}>${away ? renderAnsi(n.name, { links: false, foreground: col, foregroundStyle: ansiStyle(NICK_STYLE.awayAnsi ?? n.color) }) : esc(n.name)}</span>${away ? '<span class="nk-status" aria-hidden="true">(away)</span>' : ''}</button>`;
   }
   $('#nlBody').innerHTML = html;
   fitNicklistWidth();
@@ -124,7 +124,7 @@ function fitNicklistWidth() {
     nickMeasure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     let longest = 0;
     for (const n of activeBuf()?.nicks.values() || []) {
-      if (n.visible !== false) longest = Math.max(longest, nickMeasure.measureText(n.name).width);
+      if (n.visible !== false) longest = Math.max(longest, nickMeasure.measureText(n.name + (isAwayNick(n) ? ' (away)' : '')).width);
     }
     // Body + row padding, rank column, gap, border and possible scrollbar.
     const body = $('#nlBody');

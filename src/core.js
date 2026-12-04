@@ -352,6 +352,8 @@ function ansiFg(str) {
   return css;
 }
 
+function ansiStyle(str) { return ansiSegments((str || '') + '\u200b').at(-1).s; }
+
 // No lookbehind here: Safari < 16.4 rejects it and the whole script would fail.
 const URL_RE = /(\bhttps?:\/\/[^\s<>"'`]+)|(^|[\s(,])(#[^\s,:<>"'`()]*[A-Za-z][^\s,:<>"'`()]*)/g;
 const IMG_RE = /\.(png|jpe?g|gif|webp|avif|bmp|svg)(?:[?#].*)?$/i;
@@ -390,7 +392,7 @@ function mediaHtml(url, kind) {
     : `<span class="media"><video src="${esc(url)}" controls preload="metadata"></video></span>`;
 }
 
-function renderAnsi(str, { links = true, foreground = null, foregroundNick = null } = {}) {
+function renderAnsi(str, { links = true, foreground = null, foregroundNick = null, foregroundStyle = null } = {}) {
   if (!str) return '';
   let html = '', offset = 0;
   const nickStart = foregroundNick ? stripAnsi(str).indexOf(foregroundNick) : -1;
@@ -405,16 +407,18 @@ function renderAnsi(str, { links = true, foreground = null, foregroundNick = nul
       if (!text) continue;
       let inner = links ? linkify(text) : esc(text);
       if (foregroundNick && forcedColor) inner = `<span class="nick offline" data-nick="${esc(foregroundNick)}" title="Not in this channel">${inner}</span>`;
-      let fg = s.fg, bg = s.bg;
-      if (s.r) { fg = bg || { p: 15 }; bg = s.fg || { p: 0 }; }
+      const override = forcedColor && foregroundStyle;
+      const attrs = override ? Object.fromEntries(['b', 'd', 'i', 'u', 'r', 's'].map(key => [key, s[key] || override[key]])) : s;
+      let fg = override?.fg || s.fg, bg = override?.bg || s.bg;
+      if (attrs.r) { const originalFg = fg; fg = bg || { p: 15 }; bg = originalFg || { p: 0 }; }
       const style = [], cls = [];
-      if (forcedColor || fg) style.push('color:' + (forcedColor || colorCss(fg)));
+      if (forcedColor || fg) style.push('color:' + (override?.r ? colorCss(fg) : forcedColor || colorCss(fg)));
       if (bg) style.push('background:' + (bg.p != null ? `color-mix(in srgb,var(--a${bg.p}) 35%,transparent)` : colorCss(bg)), 'border-radius:3px');
-      if (s.b) cls.push('a-b');
-      if (s.d) cls.push('a-d');
-      if (s.i) cls.push('a-i');
-      if (s.u) cls.push('a-u');
-      if (s.s) cls.push('a-s');
+      if (attrs.b) cls.push('a-b');
+      if (attrs.d) cls.push('a-d');
+      if (attrs.i) cls.push('a-i');
+      if (attrs.u) cls.push('a-u');
+      if (attrs.s) cls.push('a-s');
       html += (style.length || cls.length)
         ? `<span${cls.length ? ` class="${cls.join(' ')}"` : ''}${style.length ? ` style="${style.join(';')}"` : ''}>${inner}</span>`
         : inner;

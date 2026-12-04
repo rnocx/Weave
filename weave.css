@@ -564,6 +564,7 @@ select.set-input{appearance:none;padding-right:30px;background-image:linear-grad
   cursor:pointer;text-align:left;font-size:var(--fs);line-height:1.35;content-visibility:auto;contain-intrinsic-size:auto max(var(--member-row-height),calc(var(--fs) * 1.35 + var(--list-row-space)))}
 .nk:hover{background:var(--bg-hover)}
 .nk-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550}
+.nk-status{flex:none;font-size:.85em;color:var(--text-2);white-space:nowrap}
 .nk-pf{font:600 .85em var(--font-mono);color:var(--muted);min-width:1ch;text-align:center;flex:none}
 .nk.away{opacity:.5}
 

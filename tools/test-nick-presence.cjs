@@ -51,9 +51,18 @@ async function main() {
     assert.equal(await page.locator('.nick[data-nick="alice"]').getAttribute('class'), 'nick', 'away is still present in the channel');
     assert.equal(await page.locator('.nk[data-nick="nick{one}"]').getAttribute('class'), 'nk', 'an ordinary gray nick is not away');
     assert.equal(await page.locator('.nk[data-nick="alice"]').getAttribute('aria-label'), 'alice (away)');
+    assert.equal(await page.locator('.nk[data-nick="alice"] .nk-status').textContent(), '(away)');
+    assert.equal(await page.locator('#msgs .nk-status').count(), 0, 'away labels appear only in the member list');
+    assert.equal(await page.locator('.nick[data-nick="alice"]').textContent(), 'alice', 'away does not add a chat-history status');
     assert.equal(await page.locator('.nk[data-nick="alice"] .nk-name').evaluate(el => getComputedStyle(el).color),
       await page.evaluate(() => { const el = document.createElement('span'); el.style.color = ansiFg('\x1b[31m'); document.body.append(el); const color = getComputedStyle(el).color; el.remove(); return color; }));
     assert.equal(await page.locator('.nick.offline .a-b').count(), 1, 'offline recoloring preserves the original prefix attributes');
+    assert.equal(await page.locator('.nick.offline').evaluate(el => getComputedStyle(el, '::after').content), 'none', 'departed nicknames have no extra label');
+    assert.deepEqual(await page.evaluate(() => {
+      const el = document.createElement('span');
+      el.innerHTML = renderAnsi('\x1b[1;32mbob\x1b[0m waves', { foreground: ansiFg('\x1b[4;38;5;9m'), foregroundNick: 'bob', foregroundStyle: ansiStyle('\x1b[4;38;5;9m') });
+      return { underline: el.querySelector('.a-u')?.textContent, bold: el.querySelector('.a-b')?.textContent, text: el.textContent };
+    }), { underline: 'bob', bold: 'bob', text: 'bob waves' }, 'configured underline combines with existing nick attributes without affecting action text');
     const awayBefore = await page.locator('.nk[data-nick="alice"] .nk-name').evaluate(el => getComputedStyle(el).color);
     await page.evaluate(() => { presence.awayAnsi = '\x1b[34m'; presence.event('option_changed', { name: 'weechat.color.nicklist_away', value: 'blue' }); });
     await page.waitForFunction(before => getComputedStyle(document.querySelector('.nk[data-nick="alice"] .nk-name')).color !== before, awayBefore);
@@ -65,10 +74,10 @@ async function main() {
         color: getComputedStyle(el.querySelector('.nick.offline')).color, href: el.querySelector('a').href };
       el.remove(); return result;
     }), { text: 'bob waves to bob: https://example.com/', marked: ['bob'], color: 'rgb(255, 0, 0)', href: 'https://example.com/' });
-    const color = () => page.locator('.nick[data-nick="bob"] span').evaluate(el => getComputedStyle(el).color);
+    const color = () => page.locator('.nick[data-nick="bob"] > span').evaluate(el => getComputedStyle(el).color);
     const gray = await color();
     await page.evaluate(() => { presence.ansi = '\x1b[31m'; presence.event('option_changed', { name: 'weechat.color.chat_nick_offline', value: 'red' }); });
-    await page.waitForFunction(previous => getComputedStyle(document.querySelector('.nick[data-nick="bob"] span')).color !== previous, gray);
+    await page.waitForFunction(previous => getComputedStyle(document.querySelector('.nick[data-nick="bob"] > span')).color !== previous, gray);
     const red = await color();
     await page.evaluate(() => presence.event('nicklist_nick_added', presence.nick(3, 'BOB')));
     await page.waitForFunction(() => !document.querySelector('.nick[data-nick="bob"]').classList.contains('offline'));
@@ -79,6 +88,7 @@ async function main() {
     });
     await page.waitForFunction(() => document.querySelector('.nick[data-nick="bob"]').classList.contains('offline'));
     await page.waitForFunction(() => !document.querySelector('.nk[data-nick="alice"]').classList.contains('away'));
+    assert.equal(await page.locator('.nk-status').count(), 0, 'returning from away removes the visible status');
     await page.evaluate(() => { presence.enabled = false; presence.event('option_changed', { name: 'weechat.look.color_nick_offline', value: false }); });
     await page.waitForFunction(() => document.querySelectorAll('.nick.offline').length === 0);
 

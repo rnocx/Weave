@@ -4,6 +4,16 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
+## Unreleased
+
+### Fixed
+- Preserve underline and other supported text attributes in WeeChat's offline
+  and away nickname color options, including `_9` for underlined color 9.
+
+### Changed
+- Show “(away)” in the member list for away users, without adding away labels
+  to their chat messages.
+
 ## 1.2.6 — 2026-12-04
 
 ### Added
