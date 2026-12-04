@@ -4,7 +4,7 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
-## Unreleased
+## 1.2.7 — 2026-12-04
 
 ### Fixed
 - Preserve underline and other supported text attributes in WeeChat's offline
