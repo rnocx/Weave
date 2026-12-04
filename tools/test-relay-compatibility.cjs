@@ -114,7 +114,8 @@ async function main() {
     await page.evaluate(() => activate('1'));
     await page.waitForFunction(() => !activeBuf().filterRefreshPromise);
     assert.equal(await page.evaluate(() => activeBuf().lines[0].displayed), false);
-    console.log('Relay compatibility: stable pagination, capability-based filtered history, counts, read markers, multi-prefix ranks, filter events, coalescing, and inactive buffers passed.');
+    await require('./free-buffer-events-fixture.cjs')(page);
+    console.log('Relay compatibility: history, counts, read markers, filter events, free-row removal/clearing/reuse, inactive buffers, and relay metadata events passed.');
   } finally { await browser.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

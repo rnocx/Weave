@@ -15,6 +15,9 @@ Older entries are grouped by date. macOS release builds use the same version.
   validated; background notifications remain best-effort.
 
 ### Fixed
+- Handle WeeChat's `buffer_line_removed` events so shrinking `/fset`, `/script`
+  and other free-content buffers discard stale rows and selected scripts.
+  Keep row counts consistent when positions are removed, reused or updated.
 - Use `VERSION` for macOS release metadata and version labels. Debug builds show
   development in both About panels and connection details. Validate release tags
   against `VERSION` and check native builds on version-tag pushes.

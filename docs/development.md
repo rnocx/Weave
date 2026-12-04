@@ -35,6 +35,10 @@ pinned release number or cached Docker tag. The runner builds a headless relay
 from each resolved commit, installs it under `.cache/relay-tests/`, and runs
 `tools/test-relay-live.cjs` against a temporary WeeChat profile on loopback.
 It never loads your normal WeeChat configuration or connects to IRC networks.
+On development relays, it also removes a temporary option from a real `/fset`
+list and checks that the received row removals match the server snapshot.
+Relay list/raw buffers are checked for metadata-only events. Browser fixtures
+cover cleared rows, duplicate removals, reused positions and stale selections.
 
 Builds are cached by exact commit; the refs are fetched again on every run.
 `results.json` records each target's ref, full commit, reported version and
