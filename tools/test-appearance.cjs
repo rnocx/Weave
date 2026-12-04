@@ -4,7 +4,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
 
@@ -16,13 +15,20 @@ async function main() {
       const context = await browser.newContext({ viewport: phone ? { width: 320, height: 740 } : { width: 1440, height: 900 },
         isMobile: phone, hasTouch: phone });
       const page = await context.newPage();
-      await page.route(/^https?:/, route => route.abort());
+      // Use a stable origin: file:// storage persistence varies by browser.
+      const origin = 'https://weave.test';
+      const assets = { '/': ['index.html', 'text/html'], '/weave.css': ['weave.css', 'text/css'], '/weave.js': ['weave.js', 'text/javascript'] };
+      await page.route(/^https?:/, route => {
+        const url = new URL(route.request().url());
+        const asset = url.origin === origin && assets[url.pathname];
+        return asset ? route.fulfill({ contentType: asset[1], body: fs.readFileSync(path.join(root, asset[0])) }) : route.abort();
+      });
       await page.addInitScript(() => {
         if (!localStorage.getItem('weave.settings')) {
           localStorage.setItem('weave.settings', JSON.stringify({ fontSize: '15', uploadBackend: 'off' }));
         }
       });
-      await page.goto(pathToFileURL(path.join(root, 'index.html')).href);
+      await page.goto(origin);
       if (view === 'mac') {
         await page.addStyleTag({ content: fs.readFileSync(path.join(root, 'macos/Weave/mac.css'), 'utf8') });
         await page.evaluate(() => document.documentElement.classList.add('native-mac'));
@@ -88,8 +94,7 @@ async function main() {
       await page.evaluate(() => openSettings());
       assert.equal(await slider.inputValue(), '20');
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('weave.settings')).fontSize), '20');
-      // Reload the same file document: browsers need not share file:// storage
-      // between tabs. Seed the legacy value only when no settings exist.
+      // Reload the same origin. Seed the legacy value only when no settings exist.
       await page.reload();
       await page.evaluate(() => openSettings());
       assert.equal(await page.getByRole('slider', { name: 'Text size' }).inputValue(), '20');
