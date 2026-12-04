@@ -290,6 +290,7 @@ async function connect(cfg, { forcePlain = S.forcePlain, userInitiated = false }
     S.connected = false;
     resetIrcTools();
     resetSmartFilter();
+    resetNickStyle();
     stopHeartbeat();
     rejectPending();
     if (S.userClosed) return;
@@ -420,6 +421,7 @@ function teardown() {
   if (S.ws) { const ws = S.ws; S.ws = null; try { ws.close(1000); } catch {} }
   S.connected = false;
   resetSmartFilter();
+  resetNickStyle();
   rejectPending();
   S.buffers.clear();
   S.active = null;
@@ -493,6 +495,7 @@ function onConnected() {
   S.everConnected = true;
   S.noTyping = false;
   resetSmartFilter();
+  resetNickStyle();
   S.smartFilterTimer = setInterval(refreshFilterState, 15000);
   S.cmdNames = null;   // the relay's command list (palette), fetched again on first use
   const cfg = S.cfg;
@@ -516,8 +519,8 @@ function onConnected() {
   request('GET', `/api/buffers?lines=-${PREVIEW_LINES}&nicks=false&colors=ansi`).then(r => onBuffersLoaded(r.body || [])).catch(e => toast('Failed to load buffers: ' + e.message, { error: true }));
   request('GET', '/api/hotlist').then(r => applyHotlist(r.body || [])).catch(() => {});
   request('POST', '/api/sync', { sync: true, nicks: true, input: false, typing: true, colors: 'ansi',
-    options: ['irc.look.smart_filter'] }).catch(e => console.warn('[weave] sync failed:', e.message))
-    .then(() => readSmartFilter()).catch(() => {});
+    options: ['irc.look.smart_filter', ...NICK_STYLE_OPTIONS, 'weechat.palette.*'] }).catch(e => console.warn('[weave] sync failed:', e.message))
+    .then(() => Promise.all([readSmartFilter(), readNickStyle()])).catch(() => {});
 
   startHeartbeat();
 }

@@ -13,6 +13,10 @@ Older entries are grouped by date. macOS release builds use the same version.
   Includes native HTTP/WebSocket networking, optional plain relays, and uploads
   and encrypted pastes without server CORS requirements. TLS certificates are
   validated; background notifications remain best-effort.
+- Honour WeeChat's `nicklist_away` colour for away members and
+  `chat_nick_offline` for nicknames in channel history, including `/me` actions,
+  when `weechat.look.color_nick_offline` is enabled. Update colours as members
+  join, leave, change nick or return from away, and follow configuration changes.
 
 ### Fixed
 - Handle WeeChat's `buffer_line_removed` events so shrinking `/fset`, `/script`

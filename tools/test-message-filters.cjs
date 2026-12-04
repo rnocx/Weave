@@ -39,6 +39,7 @@ async function main() {
         }
         if (url.includes('/lines?')) return { body: filterTest.raw.lines.map(line => ({ ...line, displayed: filterTest.filtering ? line.displayed : true })) };
         if (url === '/api/input') {
+          if (body.command.startsWith('/eval /buffer set localvar_set_weave_nick_style ')) return { body: {} };
           if (filterTest.failWrite) throw new Error('Command rejected');
           if (filterTest.holdWrite) await new Promise(resolve => { filterTest.releaseWrite = resolve; });
           if (body.command.startsWith('/eval /buffer set localvar_set_weave_filter_state ')) {
@@ -70,7 +71,8 @@ async function main() {
     await page.evaluate(() => readBufferFilterState(activeBuf()));
     assert.deepEqual(await commands(), [], 'connecting must not apply an old local preference to WeeChat');
     assert.equal(await page.evaluate(() => 'smartFilter' in settings), false);
-    assert.deepEqual(await page.evaluate(() => filterTest.calls.find(call => call.url === '/api/sync').body.options), ['irc.look.smart_filter']);
+    assert.deepEqual(await page.evaluate(() => filterTest.calls.find(call => call.url === '/api/sync').body.options),
+      ['irc.look.smart_filter', 'weechat.look.color_nick_offline', 'weechat.color.chat_nick_offline', 'weechat.color.nicklist_away', 'weechat.palette.*']);
     assert.equal(await control.isChecked(), true);
     assert.deepEqual(await ids(), [6, 7, 8], 'WeeChat display flags decide visibility, not the smart-filter tag');
 

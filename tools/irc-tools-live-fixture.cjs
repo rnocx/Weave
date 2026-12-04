@@ -25,7 +25,8 @@ module.exports = async function checkIrcTools(page, request, core) {
       while (input.includes('\n')) {
         const pos = input.indexOf('\n'), line = input.slice(0, pos).trim(); input = input.slice(pos + 1);
         const parts = line.split(' '), command = parts[0].toUpperCase();
-        if (command === 'CAP' && parts[1] === 'LS') { caps = true; reply(':irc.test CAP * LS :'); }
+        if (command === 'CAP' && parts[1] === 'LS') { caps = true; reply(':irc.test CAP * LS :away-notify'); }
+        if (command === 'CAP' && parts[1] === 'REQ') reply(`:irc.test CAP * ACK ${parts.slice(2).join(' ')}`);
         if (command === 'CAP' && parts[1] === 'END') { caps = false; welcome(); }
         if (command === 'NICK') nick = parts[1].replace(/^:/, '');
         if (command === 'USER') { user = true; welcome(); }
@@ -70,6 +71,50 @@ module.exports = async function checkIrcTools(page, request, core) {
     await page.waitForFunction(() => document.querySelector('#btnModeration').hidden, null, { timeout: 5000 });
     assert.equal(await page.locator('#btnModeration').isHidden(), true, 'deoper removes access');
     console.log('Live IRC tools: actual user modes +o/-o and WHOIS from a loopback-only IRC fixture passed.');
+    await page.waitForFunction(() => activeBuf()?.nicksLoaded);
+    await command('/set weechat.look.color_nick_offline on');
+    await command('/set weechat.color.chat_nick_offline 196');
+    await command('/set weechat.color.nicklist_away 27');
+    await page.evaluate(() => readNickStyle());
+    await page.waitForFunction(() => NICK_STYLE.enabled === true);
+    current.write(':alice!alice@host.example PRIVMSG #tools :WEAVE_PRESENCE_HELLO\r\n');
+    await page.waitForFunction(() => !!document.querySelector('#msgs .nick[data-nick="alice"]'));
+    current.write(':alice!alice@host.example PRIVMSG #tools :\x01ACTION waves\x01\r\n');
+    await page.waitForFunction(() => !!document.querySelector('#msgs .row.act'));
+    current.write(':alice!alice@host.example AWAY :Out for lunch\r\n');
+    await page.waitForFunction(() => document.querySelector('.nk[data-nick="alice"]')?.classList.contains('away'));
+    assert.equal(await page.locator('#msgs .row:not(.act) .nick[data-nick="alice"]').getAttribute('class'), 'nick', 'away does not imply offline');
+    const awayColor = await page.locator('.nk[data-nick="alice"] .nk-name').evaluate(el => getComputedStyle(el).color);
+    assert.equal(awayColor, await page.evaluate(() => {
+      const el = document.createElement('span'); el.style.color = colorCss({ rgb: xterm256(27) }); document.body.append(el);
+      const color = getComputedStyle(el).color; el.remove(); return color;
+    }));
+    await command('/set weechat.color.nicklist_away 46');
+    await page.evaluate(() => readNickStyle());
+    const updatedAwayColor = await page.evaluate(() => {
+      const el = document.createElement('span'); el.style.color = colorCss({ rgb: xterm256(46) }); document.body.append(el);
+      const color = getComputedStyle(el).color; el.remove(); return color;
+    });
+    await page.waitForFunction(color => getComputedStyle(document.querySelector('.nk[data-nick="alice"] .nk-name')).color === color, updatedAwayColor);
+    current.write(':alice!alice@host.example AWAY\r\n');
+    await page.waitForFunction(() => !document.querySelector('.nk[data-nick="alice"]').classList.contains('away'));
+    current.write(':alice!alice@host.example PART #tools :Leaving\r\n');
+    await page.waitForFunction(() => document.querySelector('#msgs .nick[data-nick="alice"]').classList.contains('offline'));
+    assert.equal(await page.locator('#msgs .row:not(.act) .nick[data-nick="alice"] span').evaluate(el => getComputedStyle(el).color), 'rgb(255, 0, 0)');
+    await page.waitForFunction(() => document.querySelector('#msgs .row.act .nick.offline')?.textContent === 'alice');
+    assert.equal(await page.locator('#msgs .row.act .nick.offline').evaluate(el => getComputedStyle(el).color), 'rgb(255, 0, 0)');
+    current.write(':alice!alice@host.example JOIN :#tools\r\n');
+    await page.waitForFunction(() => !document.querySelector('#msgs .nick[data-nick="alice"]').classList.contains('offline'));
+    current.write(':alice!alice@host.example NICK :alice-new\r\n');
+    await page.waitForFunction(() => document.querySelector('#msgs .nick[data-nick="alice"]').classList.contains('offline'));
+    current.write(':alice-new!alice@host.example PRIVMSG #tools :WEAVE_PRESENCE_RENAMED\r\n');
+    await page.waitForFunction(() => !!document.querySelector('#msgs .nick[data-nick="alice-new"]'));
+    current.write(':alice-new!alice@host.example QUIT :Leaving IRC\r\n');
+    await page.waitForFunction(() => document.querySelector('#msgs .nick[data-nick="alice-new"]').classList.contains('offline'));
+    await command('/set weechat.look.color_nick_offline off');
+    await page.evaluate(() => readNickStyle());
+    await page.waitForFunction(() => document.querySelectorAll('#msgs .nick.offline').length === 0);
+    console.log('Live nick presence: configured away/offline colors, AWAY/back, PART/JOIN, NICK, QUIT and disabling offline coloring passed.');
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise(resolve => server.close(resolve));

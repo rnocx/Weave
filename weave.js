@@ -391,25 +391,35 @@ function mediaHtml(url, kind) {
     : `<span class="media"><video src="${esc(url)}" controls preload="metadata"></video></span>`;
 }
 
-function renderAnsi(str, { links = true } = {}) {
+function renderAnsi(str, { links = true, foreground = null, foregroundNick = null } = {}) {
   if (!str) return '';
-  let html = '';
+  let html = '', offset = 0;
+  const nickStart = foregroundNick ? stripAnsi(str).indexOf(foregroundNick) : -1;
   for (const { t, s } of ansiSegments(str)) {
     if (!t) continue;
-    const inner = links ? linkify(t) : esc(t);
-    let fg = s.fg, bg = s.bg;
-    if (s.r) { fg = bg || { p: 15 }; bg = s.fg || { p: 0 }; }
-    const style = [], cls = [];
-    if (fg) style.push('color:' + colorCss(fg));
-    if (bg) style.push('background:' + (bg.p != null ? `color-mix(in srgb,var(--a${bg.p}) 35%,transparent)` : colorCss(bg)), 'border-radius:3px');
-    if (s.b) cls.push('a-b');
-    if (s.d) cls.push('a-d');
-    if (s.i) cls.push('a-i');
-    if (s.u) cls.push('a-u');
-    if (s.s) cls.push('a-s');
-    html += (style.length || cls.length)
-      ? `<span${cls.length ? ` class="${cls.join(' ')}"` : ''}${style.length ? ` style="${style.join(';')}"` : ''}>${inner}</span>`
-      : inner;
+    const start = clamp(nickStart - offset, 0, t.length);
+    const end = clamp(nickStart + (foregroundNick?.length || 0) - offset, 0, t.length);
+    const parts = nickStart < 0 ? [[t, foregroundNick ? null : foreground]] :
+      [[t.slice(0, start), null], [t.slice(start, end), foreground], [t.slice(end), null]];
+    offset += t.length;
+    for (const [text, forcedColor] of parts) {
+      if (!text) continue;
+      let inner = links ? linkify(text) : esc(text);
+      if (foregroundNick && forcedColor) inner = `<span class="nick offline" data-nick="${esc(foregroundNick)}" title="Not in this channel">${inner}</span>`;
+      let fg = s.fg, bg = s.bg;
+      if (s.r) { fg = bg || { p: 15 }; bg = s.fg || { p: 0 }; }
+      const style = [], cls = [];
+      if (forcedColor || fg) style.push('color:' + (forcedColor || colorCss(fg)));
+      if (bg) style.push('background:' + (bg.p != null ? `color-mix(in srgb,var(--a${bg.p}) 35%,transparent)` : colorCss(bg)), 'border-radius:3px');
+      if (s.b) cls.push('a-b');
+      if (s.d) cls.push('a-d');
+      if (s.i) cls.push('a-i');
+      if (s.u) cls.push('a-u');
+      if (s.s) cls.push('a-s');
+      html += (style.length || cls.length)
+        ? `<span${cls.length ? ` class="${cls.join(' ')}"` : ''}${style.length ? ` style="${style.join(';')}"` : ''}>${inner}</span>`
+        : inner;
+    }
   }
   return html;
 }
@@ -798,6 +808,7 @@ async function connect(cfg, { forcePlain = S.forcePlain, userInitiated = false }
     S.connected = false;
     resetIrcTools();
     resetSmartFilter();
+    resetNickStyle();
     stopHeartbeat();
     rejectPending();
     if (S.userClosed) return;
@@ -928,6 +939,7 @@ function teardown() {
   if (S.ws) { const ws = S.ws; S.ws = null; try { ws.close(1000); } catch {} }
   S.connected = false;
   resetSmartFilter();
+  resetNickStyle();
   rejectPending();
   S.buffers.clear();
   S.active = null;
@@ -1001,6 +1013,7 @@ function onConnected() {
   S.everConnected = true;
   S.noTyping = false;
   resetSmartFilter();
+  resetNickStyle();
   S.smartFilterTimer = setInterval(refreshFilterState, 15000);
   S.cmdNames = null;   // the relay's command list (palette), fetched again on first use
   const cfg = S.cfg;
@@ -1024,8 +1037,8 @@ function onConnected() {
   request('GET', `/api/buffers?lines=-${PREVIEW_LINES}&nicks=false&colors=ansi`).then(r => onBuffersLoaded(r.body || [])).catch(e => toast('Failed to load buffers: ' + e.message, { error: true }));
   request('GET', '/api/hotlist').then(r => applyHotlist(r.body || [])).catch(() => {});
   request('POST', '/api/sync', { sync: true, nicks: true, input: false, typing: true, colors: 'ansi',
-    options: ['irc.look.smart_filter'] }).catch(e => console.warn('[weave] sync failed:', e.message))
-    .then(() => readSmartFilter()).catch(() => {});
+    options: ['irc.look.smart_filter', ...NICK_STYLE_OPTIONS, 'weechat.palette.*'] }).catch(e => console.warn('[weave] sync failed:', e.message))
+    .then(() => Promise.all([readSmartFilter(), readNickStyle()])).catch(() => {});
 
   startHeartbeat();
 }
@@ -1033,7 +1046,7 @@ function onConnected() {
 function makeBuffer(raw, prev) {
   const id = String(raw.id);
   const b = {
-    id, lines: [], nicks: new Map(), nicksLoaded: false, unread: 0, mentions: 0,
+    id, lines: [], nicks: new Map(), nickNames: null, nicksLoaded: false, unread: 0, mentions: 0,
     lastReadId: null, firstLineUnread: false, linesCount: null, linesFiltered: null,
     draft: '', filterBusy: false, filterEnabled: null, filterReadPromise: null, filterRefreshNeeded: false, filterRefreshPromise: null,
     fetched: 0, hasMore: false, loadingMore: false, renderCount: RENDER_WINDOW, renderStart: 0,
@@ -1108,6 +1121,7 @@ function ensureLoaded(b) {
     b.fetched = INIT_LINES;
     b.hasMore = hasOlderHistory(b, got, INIT_LINES, visibleCount);
     b.nicks = new Map();
+    b.nickNames = null;
     if (raw.nicklist_root) collectNicks(raw.nicklist_root, b.nicks);
     b.nicksLoaded = true;
     b.lazy = false;
@@ -1258,6 +1272,7 @@ function refreshBufferFilterHistory(b) {
 
 function refreshFilterState() {
   if (!S.connected || document.hidden) return;
+  readNickStyle().catch(() => {});
   if (S.smartFilterLegacy && !S.smartFilterBusy) readSmartFilter().catch(() => {});
   const b = activeBuf();
   if (b?.filterRefreshNeeded && !b.filterBusy) refreshBufferFilterHistory(b).catch(() => {});
@@ -1370,6 +1385,11 @@ function handleEvent(msg) {
       break;
     }
     case 'option_changed': case 'option_removed': {
+      if (NICK_STYLE_OPTIONS.includes(body?.name) || body?.name?.startsWith('weechat.palette.')) {
+        NICK_STYLE.epoch++; NICK_STYLE.dirty = true;
+        readNickStyle().catch(() => {});
+        break;
+      }
       if (body?.name !== 'irc.look.smart_filter') break;
       S.smartFilterRead++;
       S.smartFilter = msg.event_name === 'option_changed' && typeof body.value === 'boolean' ? body.value : null;
@@ -1493,14 +1513,14 @@ function handleEvent(msg) {
       const b = S.buffers.get(bid);
       if (!b || !body || !b.nicksLoaded) return;   // members not loaded yet: fetched fresh on open
       b.nicks.set(String(body.id), body);
-      if (b.id === S.active) scheduleNicklist();
+      nicklistChanged(b);
       break;
     }
     case 'nicklist_nick_removing': {
       const b = S.buffers.get(bid);
       if (!b || !body || !b.nicksLoaded) return;   // members not loaded yet: fetched fresh on open
       b.nicks.delete(String(body.id));
-      if (b.id === S.active) scheduleNicklist();
+      nicklistChanged(b);
       break;
     }
     case 'nicklist_group_removing': {
@@ -1508,7 +1528,7 @@ function handleEvent(msg) {
       if (!b || !body || !b.nicksLoaded) return;   // members not loaded yet: fetched fresh on open
       const gid = String(body.id);
       for (const [k, n] of b.nicks) if (String(n.parent_group_id) === gid) b.nicks.delete(k);
-      if (b.id === S.active) scheduleNicklist();
+      nicklistChanged(b);
       break;
     }
     case 'upgrade': toast('WeeChat is upgrading…'); break;
@@ -2016,12 +2036,17 @@ function lineHtml(ctx, l) {
     if (c.self) cls += ' self';
     if (c.notice) cls += ' notice';
     learnNickColor(c.nick, l.prefix);
-    pf = cont ? '' : `<span class="nick" data-nick="${esc(c.nick || '')}">${renderAnsi(l.prefix, { links: false })}</span>`;
+    const offline = offlineNickColor(b, c.nick);
+    pf = cont ? '' : `<span class="nick${offline ? ' offline' : ''}" data-nick="${esc(c.nick || '')}"${offline ? ' title="Not in this channel"' : ''}>${renderAnsi(l.prefix, { links: false, foreground: offline })}</span>`;
     ctx.nick = c.notice ? null : c.nick;
     ctx.date = +d;
   } else {
     ctx.nick = null;
-    if (c.kind === 'action') { cls += ' act first'; pf = '<span>•</span>'; }
+    if (c.kind === 'action') {
+      cls += ' act first'; pf = '<span>•</span>';
+      const offline = offlineNickColor(b, c.nick);
+      if (offline) tx = renderAnsi(l.message, { foreground: offline, foregroundNick: c.nick });
+    }
     else if (c.kind === 'event') { cls += ' ev'; pf = `<span class="ev-ico ev-${c.ev}">${ico(EV_ICON[c.ev])}</span>`; }
     else { cls += ' sys first'; pf = renderAnsi(l.prefix, { links: false }); }
   }
@@ -2637,6 +2662,63 @@ function confirmScriptAction() {
 const NICK_RANKS = [['~', 'Owners'], ['&', 'Admins'], ['@', 'Operators'], ['%', 'Half-ops'], ['+', 'Voiced']];
 function nickRank(n) { const p = (n.prefix || '').trim(); const i = NICK_RANKS.findIndex(r => p.includes(r[0])); return i < 0 ? NICK_RANKS.length : i; }
 
+const NICK_STYLE_OPTIONS = ['weechat.look.color_nick_offline', 'weechat.color.chat_nick_offline', 'weechat.color.nicklist_away'];
+const NICK_STYLE = { enabled: null, ansi: '', awayAnsi: null, pending: null, epoch: 0, dirty: false };
+function resetNickStyle() {
+  NICK_STYLE.epoch++; NICK_STYLE.enabled = null; NICK_STYLE.ansi = ''; NICK_STYLE.awayAnsi = null; NICK_STYLE.pending = null; NICK_STYLE.dirty = false;
+}
+function isAwayNick(nick) { return /^(?:weechat\.color\.)?nicklist_away$/.test(nick?.color_name || ''); }
+function offlineNickColor(b, nick) {
+  if (!nick || NICK_STYLE.enabled !== true || b?.lv.plugin !== 'irc' || b.lv.type !== 'channel' || !b.nicklist || !b.nicksLoaded) return null;
+  if (!b.nickNames) b.nickNames = new Set([...b.nicks.values()].map(n => ircFold(n.name)));
+  return b.nickNames.has(ircFold(nick)) ? null : (ansiFg(NICK_STYLE.ansi) || 'var(--text)');
+}
+function nicklistChanged(b) {
+  b.nickNames = null;
+  if (b.id !== S.active) return;
+  scheduleNicklist();
+  if (NICK_STYLE.enabled === true) scheduleRerender();
+}
+
+// Resolve colors in WeeChat itself, including palette aliases. This snapshot
+// works on stable relays too, without printing config queries into chat.
+function readNickStyle() {
+  if (!S.connected) return Promise.resolve();
+  if (NICK_STYLE.pending) return NICK_STYLE.pending;
+  const ws = S.ws;
+  const pending = (async () => {
+    do {
+      NICK_STYLE.dirty = false;
+      const epoch = NICK_STYLE.epoch;
+      const b = [...S.buffers.values()].find(buffer => buffer.lv.plugin === 'core') || activeBuf();
+      if (!b) return;
+      const token = 'nick' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+      const color = '${base_encode:64,${modifier:color_encode_ansi,,${color:chat_nick_offline}}}';
+      const awayColor = '${base_encode:64,${modifier:color_encode_ansi,,${color:nicklist_away}}}';
+      try {
+        await request('POST', '/api/input', { buffer_name: b.name,
+          command: '/eval /buffer set localvar_set_weave_nick_style ' + token + ':${if:${weechat.look.color_nick_offline}?1:0}:' + color + ':' + awayColor });
+        await new Promise(resolve => setTimeout(resolve, 50));
+        if (ws !== S.ws || !S.connected) return;
+        const response = await request('GET', `/api/buffers/${b.id}?lines=0&nicks=false`);
+        if (ws !== S.ws || !S.connected) return;
+        if (epoch !== NICK_STYLE.epoch) continue;
+        const raw = response.body?.local_variables?.weave_nick_style;
+        const match = typeof raw === 'string' && raw.match(new RegExp('^' + token + ':([01]):([A-Za-z0-9+/]*={0,2}):([A-Za-z0-9+/]*={0,2})$'));
+        if (!match) return;
+        const ansi = atob(match[2]), awayAnsi = atob(match[3]);
+        if (![ansi, awayAnsi].every(value => /^(?:\x1b\[[0-9;]*m)*$/.test(value))) return;
+        const enabled = match[1] === '1';
+        const changed = enabled !== NICK_STYLE.enabled || ansi !== NICK_STYLE.ansi || awayAnsi !== NICK_STYLE.awayAnsi;
+        NICK_STYLE.enabled = enabled; NICK_STYLE.ansi = ansi; NICK_STYLE.awayAnsi = awayAnsi;
+        if (changed) { scheduleRerender(); scheduleNicklist(); }
+      } catch { return; }
+    } while (NICK_STYLE.dirty && ws === S.ws && S.connected);
+  })().finally(() => { if (NICK_STYLE.pending === pending) NICK_STYLE.pending = null; });
+  NICK_STYLE.pending = pending;
+  return pending;
+}
+
 function renderNicklist() {
   const b = activeBuf();
   const nl = $('#nicklist');
@@ -2676,9 +2758,9 @@ function renderNicklist() {
       rank = r;
       html += `<div class="nl-sec">${r < NICK_RANKS.length ? NICK_RANKS[r][1] : 'Members'} — ${perRank[r]}</div>`;
     }
-    const col = nickCss(n.name, n.color);
-    const away = /\b(away|darkgray|8)\b/.test(n.color_name || '') ? ' away' : '';
-    html += `<button class="nk${away}" type="button" data-nick="${esc(n.name)}">` +
+    const away = isAwayNick(n);
+    const col = away ? (ansiFg(NICK_STYLE.awayAnsi ?? n.color) || 'var(--text)') : nickCss(n.name, n.color);
+    html += `<button class="nk${away ? ' away' : ''}" type="button" data-nick="${esc(n.name)}"${away ? ` title="Away" aria-label="${esc(n.name)} (away)"` : ''}>` +
       `<span class="nk-pf" style="${n.prefix_color ? 'color:' + (ansiFg(n.prefix_color) || 'inherit') : ''}">${esc((n.prefix || '').trim())}</span>` +
       `<span class="nk-name"${col ? ` style="color:${col}"` : ''}>${esc(n.name)}</span></button>`;
   }

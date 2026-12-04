@@ -88,6 +88,12 @@ Background notifications on Android are currently best-effort.
   15 seconds for changes made elsewhere.
 - WeeChat colours rendered faithfully and contrast-corrected for the light and
   dark themes
+- Away members use WeeChat's `weechat.color.nicklist_away` colour. Enable
+  `/set weechat.look.color_nick_offline on` to recolour nicknames in channel
+  history when they leave, using `weechat.color.chat_nick_offline`. This also
+  applies to `/me` actions; away members remain present. Changes to these
+  settings refresh immediately on newer relays, or within 15 seconds on older
+  relays while Weave is visible.
 - **Colour themes**: pick one for dark mode (Weave, Solarized, Gruvbox,
   Catppuccin Mocha, Nord, Dracula, Monokai, Tokyo Night, One Dark, Glacier) and
   one for light mode (Weave, Solarized, Gruvbox, Catppuccin Latte). Each sets
