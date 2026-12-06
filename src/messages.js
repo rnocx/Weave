@@ -91,7 +91,9 @@ function lineHtml(ctx, l) {
   const ts = `<span class="ts" title="${esc(d.toLocaleString())}">${esc(fmtTime(d))}</span>`;
   let cls = 'row';
   if (l.highlight) cls += ' hl';
-  let pf, tx = renderAnsi(l.message);
+  const art = isAnsiArt(l.message);
+  if (art) cls += ' irc-art';
+  let pf, tx = renderAnsi(l.message, { terminal: art, links: !art });
   if (c.kind === 'msg') {
     const cont = settings.groupMessages && !c.notice && ctx.nick && ctx.nick === c.nick && d - ctx.date < 5 * 60000;
     cls += cont ? ' cont' : ' first';

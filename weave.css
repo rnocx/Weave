@@ -13,6 +13,7 @@
   --buffer-row-height:31px; --member-row-height:30px; --list-item-gap:9px; --list-row-space:10px;
   --network-height:30px; --network-gap:12px; --buffer-margin:1px;
   --member-group-gap:12px; --member-first-gap:6px;
+  --composer-pad:4px; --composer-input-py:4px; --composer-control:30px;
   --radius:12px; --radius-sm:8px;
   --accent:var(--theme-accent);   /* a chosen accent overrides this inline (weave.js) */
   --accent-soft:color-mix(in srgb,var(--accent) 14%,transparent);
@@ -146,7 +147,8 @@
   --msg-line-height:1.35;--stacked-group-gap:3px;--stacked-row-gap:0px;
   --buffer-row-height:25px;--member-row-height:24px;--list-item-gap:6px;--list-row-space:4px;
   --network-height:26px;--network-gap:6px;--buffer-margin:0px;
-  --member-group-gap:6px;--member-first-gap:2px}
+  --member-group-gap:6px;--member-first-gap:2px;
+  --composer-pad:2px;--composer-input-py:3px;--composer-control:28px}
 :root[data-font=mono]{--chat-font:var(--font-mono);--nick-w:120px}
 
 html,body{height:100%}
@@ -435,6 +437,12 @@ mark.hl-q{background:color-mix(in srgb,var(--warn) 42%,transparent);color:inheri
 .tx{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;min-width:0}
 .tx a{text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:2px}
 .tx a:hover{text-decoration-color:currentColor}
+/* Coloured art is a terminal grid: preserve cells and join adjacent rows. */
+.msgs:has(.irc-art){overflow-x:auto}
+.row.irc-art{padding-top:0;padding-bottom:0;margin-top:0;line-height:1.2;content-visibility:visible}
+.row.irc-art .ts,.row.irc-art .pf{line-height:1}
+.row.irc-art .tx{font-family:var(--font-mono);font-variant-ligatures:none;white-space:pre;overflow-wrap:normal;word-break:normal;width:max-content}
+.row.irc-art .tx span{display:inline-block;vertical-align:top;line-height:inherit}
 .row.self .pf{opacity:.85}
 .row.notice .tx{color:var(--text-2)}
 .row.hl{background:var(--hl-bg);box-shadow:inset 3px 0 var(--warn)}
@@ -478,16 +486,16 @@ mark.hl-q{background:color-mix(in srgb,var(--warn) 42%,transparent);color:inheri
 
 /* ── Composer ───────────────────────────────────────────────────────────── */
 .composer-wrap{position:relative;padding:0 16px 14px;flex:none;padding-bottom:max(14px,env(safe-area-inset-bottom))}
-.composer{display:flex;align-items:flex-end;gap:8px;padding:6px;border-radius:14px;background:var(--bg-elev);border:1px solid var(--border-strong);
+.composer{display:flex;align-items:flex-end;gap:8px;padding:var(--composer-pad) 6px;border-radius:12px;background:var(--bg-elev);border:1px solid var(--border-strong);
   box-shadow:var(--shadow-sm);transition:border-color .15s,box-shadow .15s}
 .composer:focus-within{border-color:color-mix(in srgb,var(--accent) 60%,var(--border-strong));box-shadow:0 0 0 3px var(--accent-soft)}
 .my-nick{flex:none;align-self:center;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:2px;padding:4px 9px;border-radius:7px;
   background:var(--bg-active);font-size:12px;font-weight:600;color:var(--text-2)}
 .my-nick:empty{display:none}
-#input{flex:1;min-width:0;min-height:34px;max-height:40vh;resize:none;border:0;outline:none;background:transparent;padding:6px 4px 6px 6px;
+#input{flex:1;min-width:0;min-height:var(--composer-control);max-height:40vh;resize:none;border:0;outline:none;background:transparent;padding:var(--composer-input-py) 4px var(--composer-input-py) 6px;
   font-family:var(--chat-font);font-size:var(--fs);line-height:1.5}
 #input::placeholder{color:var(--muted)}
-.send-btn{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:9px;border:0;background:var(--accent);color:var(--on-accent);cursor:pointer;transition:opacity .15s,filter .15s}
+.send-btn{display:grid;place-items:center;width:var(--composer-control);height:var(--composer-control);flex:none;border-radius:9px;border:0;background:var(--accent);color:var(--on-accent);cursor:pointer;transition:opacity .15s,filter .15s}
 .send-btn:hover{filter:brightness(1.08)}
 .send-btn:disabled{opacity:.35;cursor:default;filter:none}
 .send-btn .i{width:17px;height:17px;stroke-width:2.1}
@@ -503,7 +511,7 @@ mark.hl-q{background:color-mix(in srgb,var(--warn) 42%,transparent);color:inheri
 .comp-list span.on{background:var(--accent);color:var(--on-accent)}
 
 /* ── Uploads ────────────────────────────────────────────────────────────── */
-.attach-btn{width:34px;height:34px;align-self:flex-end}
+.attach-btn{width:var(--composer-control);height:var(--composer-control);align-self:flex-end}
 .uploads{display:flex;flex-direction:column;gap:6px;margin:0 2px 8px}
 .up{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:10px;background:var(--bg-elev);border:1px solid var(--border);
   font-size:12.5px;box-shadow:var(--shadow-sm);animation:rise2 .15s ease-out}
@@ -706,11 +714,13 @@ dialog.sw-dlg{margin-top:12vh}
   .row .ts{display:none}
   .row .pf{grid-area:pf;text-align:left;max-width:60vw}
   .row .tx{grid-area:tx}
-  .row:not(.act):not(.sys):not(.ev):not(.cont){grid-template-areas:"pf ts" "tx tx";row-gap:var(--stacked-row-gap)}
-  .row:not(.act):not(.sys):not(.ev):not(.cont) .ts{display:block;grid-area:ts;text-align:left;font-size:.72em}
+  .row:not(.act):not(.sys):not(.ev):not(.cont):not(.irc-art){grid-template-areas:"pf ts" "tx tx";row-gap:var(--stacked-row-gap)}
+  .row:not(.act):not(.sys):not(.ev):not(.cont):not(.irc-art) .ts{display:block;grid-area:ts;text-align:left;font-size:.72em}
   .row.cont{grid-template-areas:"tx tx"}
   .row.cont .pf{display:none}
   .row.first{margin-top:var(--stacked-group-gap)}
+  .row.irc-art{grid-template-columns:minmax(0,1fr);grid-template-areas:"tx";row-gap:0;margin-top:0}
+  .row.irc-art .pf,.row.irc-art .ts{display:none}
   .row.hl{box-shadow:inset 3px 0 var(--warn)}
 
   /* Settings and other dialogs become full-screen sheets. */

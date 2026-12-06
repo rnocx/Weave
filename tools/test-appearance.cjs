@@ -51,9 +51,30 @@ async function main() {
           networkGap: parseFloat(style('.grp').marginTop), sectionGap: parseFloat(style('.nl-sec').marginTop),
           bufferMargin: parseFloat(style('.buf').marginTop) };
       });
+      await page.locator('#input').fill('asdasd');
+      const composerHeight = () => page.locator('.composer').evaluate(el => el.getBoundingClientRect().height);
+      const comfortableComposer = await composerHeight();
       const comfortable = await measure();
       await page.evaluate(() => setSetting('density', 'compact'));
       const compact = await measure();
+      const compactComposer = await composerHeight();
+      assert.equal(await page.locator('#input').inputValue(), 'asdasd', 'density changes preserve the draft');
+      if (phone) {
+        assert.equal(compactComposer, comfortableComposer, 'touch composer keeps finger-sized controls');
+        assert.ok(await page.locator('#btnSend').evaluate(el => el.clientHeight >= 40));
+      } else {
+        assert.ok(comfortableComposer <= 41, view + ': comfortable composer avoids excess vertical space');
+        assert.ok(compactComposer <= 35 && compactComposer < comfortableComposer, view + ': compact composer is shorter');
+      }
+      await page.locator('#input').fill('first line\nsecond line\nthird line');
+      assert.ok(await composerHeight() > compactComposer, view + ': multiline drafts grow');
+      assert.ok(await page.locator('#input').evaluate(el => el.scrollHeight <= el.clientHeight + 1), view + ': draft lines remain visible');
+      await page.evaluate(() => setSetting('density', 'comfortable'));
+      assert.ok(await page.locator('#input').evaluate(el => el.scrollHeight <= el.clientHeight + 1), view + ': changing density resizes multiline drafts');
+      await page.locator('#input').fill('asdasd');
+      assert.equal(await composerHeight(), comfortableComposer, view + ': deleting extra lines shrinks the composer');
+      await page.evaluate(() => setSetting('density', 'compact'));
+      assert.equal(await composerHeight(), compactComposer, view + ': changing density resizes an existing single-line draft');
       assert.ok(compact.buffer < comfortable.buffer, view + ': compact buffer rows must be shorter');
       assert.ok(compact.member < comfortable.member, view + ': compact member rows must be shorter');
       assert.ok(compact.sectionGap < comfortable.sectionGap, view + ': compact member groups must be closer');

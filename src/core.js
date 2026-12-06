@@ -247,6 +247,7 @@ function applySettings({ rerender = true } = {}) {
   renderSidebar();
   updateFavicon();
   if (typeof renderComposer === 'function' && $('#btnAttach')) renderComposer();
+  if (rerender) autosize();
 }
 
 function saveSettings() { store.set('settings', settings); }
@@ -290,6 +291,19 @@ function colorCss(c) {
   if (!c) return null;
   if (c.p != null) return `var(--a${c.p})`;
   return readableRgb(c.rgb);
+}
+
+// Terminal cells must keep their original colours, including dark fills.
+const ANSI_RGB = ['#000000', '#800000', '#008000', '#808000', '#000080', '#800080', '#008080', '#c0c0c0',
+  '#808080', '#ff0000', '#00ff00', '#ffff00', '#0000ff', '#ff00ff', '#00ffff', '#ffffff'];
+function terminalColorCss(c) {
+  return c.p != null ? ANSI_RGB[c.p] : `rgb(${c.rgb.join(',')})`;
+}
+
+function isAnsiArt(str) {
+  const segments = ansiSegments(str || '');
+  const text = segments.map(({ t }) => t).join('');
+  return /[\u2580-\u259f]/.test(text) || (segments.some(({ s }) => s.bg || s.r) && / {2,}/.test(text));
 }
 
 // Parse ANSI SGR sequences into [{t:text, s:style}] segments.
@@ -392,7 +406,7 @@ function mediaHtml(url, kind) {
     : `<span class="media"><video src="${esc(url)}" controls preload="metadata"></video></span>`;
 }
 
-function renderAnsi(str, { links = true, foreground = null, foregroundNick = null, foregroundStyle = null } = {}) {
+function renderAnsi(str, { links = true, foreground = null, foregroundNick = null, foregroundStyle = null, terminal = false } = {}) {
   if (!str) return '';
   let html = '', offset = 0;
   const nickStart = foregroundNick ? stripAnsi(str).indexOf(foregroundNick) : -1;
@@ -412,8 +426,9 @@ function renderAnsi(str, { links = true, foreground = null, foregroundNick = nul
       let fg = override?.fg || s.fg, bg = override?.bg || s.bg;
       if (attrs.r) { const originalFg = fg; fg = bg || { p: 15 }; bg = originalFg || { p: 0 }; }
       const style = [], cls = [];
-      if (forcedColor || fg) style.push('color:' + (override?.r ? colorCss(fg) : forcedColor || colorCss(fg)));
-      if (bg) style.push('background:' + (bg.p != null ? `color-mix(in srgb,var(--a${bg.p}) 35%,transparent)` : colorCss(bg)), 'border-radius:3px');
+      const css = terminal ? terminalColorCss : colorCss;
+      if (forcedColor || fg) style.push('color:' + (override?.r ? css(fg) : forcedColor || css(fg)));
+      if (bg) style.push('background:' + (terminal ? terminalColorCss(bg) : colorCss(bg)));
       if (attrs.b) cls.push('a-b');
       if (attrs.d) cls.push('a-d');
       if (attrs.i) cls.push('a-i');
