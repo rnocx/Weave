@@ -520,7 +520,7 @@ const S = {
   ctx: null,                  // render context for incremental appends
   awayMarker: false,
   pendingSwitch: null, restore: null, overlayPushed: false, search: null, keySeq: null, fsetSelY: null,
-  drag: null, sidebarPending: false, suppressClick: false, longPressAt: 0, closeConfirm: null, closeConfirmTimer: 0, nlDirty: false,
+  drag: null, sidebarPress: null, sidebarPending: false, suppressClick: false, longPressAt: 0, closeConfirm: null, closeConfirmTimer: 0, nlDirty: false,
   history: loadHistory(), histPos: -1, histDraft: '',
   confirmPaste: null,
   comp: null,

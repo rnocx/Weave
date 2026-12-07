@@ -203,7 +203,10 @@ function badgeHtml(b) {
 function renderSidebar() {
   const list = $('#bufList');
   if (!list) return;
-  if (S.drag) { S.sidebarPending = true; return; }   // don't rebuild under an active drag
+  // Replacing a pressed button cancels its click in WKWebView. Keep the
+  // target connected until the pointer gesture (including click) finishes.
+  if (S.drag || S.sidebarPress) { S.sidebarPending = true; return; }
+  S.sidebarPending = false;
   const scroll = list.scrollTop;
   let html = '';
   const visible = b => !settings.unreadOnly || b.id === S.active || b.unread || b.mentions;

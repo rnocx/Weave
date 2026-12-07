@@ -521,7 +521,7 @@ const S = {
   ctx: null,                  // render context for incremental appends
   awayMarker: false,
   pendingSwitch: null, restore: null, overlayPushed: false, search: null, keySeq: null, fsetSelY: null,
-  drag: null, sidebarPending: false, suppressClick: false, longPressAt: 0, closeConfirm: null, closeConfirmTimer: 0, nlDirty: false,
+  drag: null, sidebarPress: null, sidebarPending: false, suppressClick: false, longPressAt: 0, closeConfirm: null, closeConfirmTimer: 0, nlDirty: false,
   history: loadHistory(), histPos: -1, histDraft: '',
   confirmPaste: null,
   comp: null,
@@ -1832,7 +1832,10 @@ function badgeHtml(b) {
 function renderSidebar() {
   const list = $('#bufList');
   if (!list) return;
-  if (S.drag) { S.sidebarPending = true; return; }   // don't rebuild under an active drag
+  // Replacing a pressed button cancels its click in WKWebView. Keep the
+  // target connected until the pointer gesture (including click) finishes.
+  if (S.drag || S.sidebarPress) { S.sidebarPending = true; return; }
+  S.sidebarPending = false;
   const scroll = list.scrollTop;
   let html = '';
   const visible = b => !settings.unreadOnly || b.id === S.active || b.unread || b.mentions;
@@ -4850,6 +4853,23 @@ function init() {
   // Sidebar
   initSideResize();
   initNickResize();
+  $('#bufList').addEventListener('pointerdown', e => {
+    if (e.button === 0 && e.isPrimary && e.target.closest('button')) S.sidebarPress = { id: e.pointerId };
+  }, true);
+  const releaseSidebarPress = (e, immediate = false) => {
+    const press = S.sidebarPress;
+    if (!press || (e?.pointerId != null && e.pointerId !== press.id)) return;
+    const finish = () => {
+      if (S.sidebarPress !== press) return;
+      S.sidebarPress = null;
+      if (S.sidebarPending && !S.drag) { S.sidebarPending = false; renderSidebar(); }
+    };
+    // Click follows pointerup. Wait until it has reached the original button.
+    if (immediate) finish(); else requestAnimationFrame(finish);
+  };
+  for (const event of ['pointerup', 'pointercancel']) document.addEventListener(event, releaseSidebarPress, true);
+  window.addEventListener('blur', () => releaseSidebarPress(null, true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseSidebarPress(null, true); });
   $('#bufList').addEventListener('click', e => {
     if (S.suppressClick) { S.suppressClick = false; e.preventDefault(); return; }   // the long-press already opened a menu
     const networkMenu = e.target.closest('[data-network-menu]');
@@ -5005,6 +5025,7 @@ function init() {
   });
   bufList.addEventListener('dragend', () => {
     S.drag = null;
+    releaseSidebarPress();
     clearDropMarks();
     $$('#bufList .dragging').forEach(r => r.classList.remove('dragging'));
     if (S.sidebarPending) { S.sidebarPending = false; renderSidebar(); }

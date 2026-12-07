@@ -162,6 +162,23 @@ function init() {
   // Sidebar
   initSideResize();
   initNickResize();
+  $('#bufList').addEventListener('pointerdown', e => {
+    if (e.button === 0 && e.isPrimary && e.target.closest('button')) S.sidebarPress = { id: e.pointerId };
+  }, true);
+  const releaseSidebarPress = (e, immediate = false) => {
+    const press = S.sidebarPress;
+    if (!press || (e?.pointerId != null && e.pointerId !== press.id)) return;
+    const finish = () => {
+      if (S.sidebarPress !== press) return;
+      S.sidebarPress = null;
+      if (S.sidebarPending && !S.drag) { S.sidebarPending = false; renderSidebar(); }
+    };
+    // Click follows pointerup. Wait until it has reached the original button.
+    if (immediate) finish(); else requestAnimationFrame(finish);
+  };
+  for (const event of ['pointerup', 'pointercancel']) document.addEventListener(event, releaseSidebarPress, true);
+  window.addEventListener('blur', () => releaseSidebarPress(null, true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseSidebarPress(null, true); });
   $('#bufList').addEventListener('click', e => {
     if (S.suppressClick) { S.suppressClick = false; e.preventDefault(); return; }   // the long-press already opened a menu
     const networkMenu = e.target.closest('[data-network-menu]');
@@ -317,6 +334,7 @@ function init() {
   });
   bufList.addEventListener('dragend', () => {
     S.drag = null;
+    releaseSidebarPress();
     clearDropMarks();
     $$('#bufList .dragging').forEach(r => r.classList.remove('dragging'));
     if (S.sidebarPending) { S.sidebarPending = false; renderSidebar(); }
