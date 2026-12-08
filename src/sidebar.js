@@ -17,7 +17,7 @@ function activate(id, { force = false } = {}) {
   S.active = id;
   b.renderCount = RENDER_WINDOW;
   store.set('lastBuffer', b.name);
-  b.unread = 0; b.mentions = 0;
+  markRead(b);
   closeNotifications(b);
   S.comp = null;
   cancelPasteConfirm();
@@ -66,13 +66,12 @@ const isCollapsed = key => collapsed.has(key);
 
 // Sidebar layout (#24), kept in this browser only — WeeChat's own buffer
 // numbers are untouched. Buffers are referenced by their full name.
-const layout = Object.assign({ pinned: [], networks: [], order: {}, notify: {} }, store.get('layout', {}));
+const layout = Object.assign({ pinned: [], networks: [], order: {} }, store.get('layout', {}));
 const saveLayout = () => store.set('layout', layout);
-// Per-buffer notifications: 'all' (default), 'mentions' (only highlights and
-// private messages count and notify) or 'none' (muted: silent, no counts).
-if (layout.muted) { for (const n of layout.muted) layout.notify[n] = 'none'; delete layout.muted; saveLayout(); }
-const notifyLevel = b => layout.notify[b.name] || 'all';
-const NOTIFY_LEVELS = { all: 'All messages', mentions: 'Mentions only', none: 'Mute' };
+// Old browser preferences must never overwrite WeeChat's configuration.
+if (layout.notify || layout.muted) { delete layout.notify; delete layout.muted; saveLayout(); }
+const notifyLevel = b => b.notify ?? null;
+const NOTIFY_LEVELS = { all: 'All activity', message: 'Messages', highlight: 'Highlights and private messages', none: 'Mute' };
 const isServerBuf = b => b.lv.plugin === 'irc' && b.lv.type === 'server';
 const naturalGroupKey = b => (b.lv.plugin === 'irc' && b.lv.server ? 'irc:' + b.lv.server : 'core');
 
@@ -122,14 +121,28 @@ function togglePin(b) {
   saveLayout();
   renderSidebar();
 }
-function setNotifyLevel(b, lvl) {
-  if (lvl === notifyLevel(b)) return;
-  if (lvl === 'all') delete layout.notify[b.name]; else layout.notify[b.name] = lvl;
-  if (lvl === 'none') { b.unread = 0; b.mentions = 0; closeNotifications(b); }
-  else if (lvl === 'mentions') b.unread = b.mentions;
-  saveLayout();
-  renderSidebar(); updateTitle();
-  toast(lvl === 'none' ? `Muted ${bufLabel(b)}` : lvl === 'mentions' ? `${bufLabel(b)}: mentions only` : `${bufLabel(b)}: all messages`);
+async function setNotifyLevel(b, lvl) {
+  if (!S.connected || b.notifyBusy || !Object.hasOwn(NOTIFY_LEVELS, lvl) || lvl === notifyLevel(b)) return;
+  const ws = S.ws;
+  b.notifyBusy = true;
+  try {
+    await request('POST', '/api/input', { buffer_name: b.name, command: '/buffer notify ' + lvl });
+    if (ws !== S.ws || !S.connected || S.buffers.get(b.id) !== b) return;
+    // Verify the server value: successful input delivery need not mean that
+    // WeeChat accepted the command. Older relays omit notify from buffer JSON.
+    const r = await request('GET', `/api/buffers/${b.id}?lines=0&nicks=false`);
+    if (ws !== S.ws || !S.connected || S.buffers.get(b.id) !== b) return;
+    updateBufferFields(b, r.body || {});
+    if (!Object.hasOwn(NOTIFY_LEVELS, r.body?.notify)) await refreshNotifyLevels(true);
+    if (ws !== S.ws || !S.connected || S.buffers.get(b.id) !== b) return;
+    if (notifyLevel(b) !== lvl) throw new Error('WeeChat did not confirm the notification setting');
+    toast(`${bufLabel(b)}: ${NOTIFY_LEVELS[lvl].toLowerCase()}`);
+  } catch (e) {
+    if (ws === S.ws) toast(e.message || 'Could not change WeeChat notifications', { error: true });
+  } finally {
+    b.notifyBusy = false;
+    renderSidebar(); updateTitle();
+  }
 }
 function moveBuffer(b, dir) {
   if (b && isServerBuf(b)) { moveNetwork(naturalGroupKey(b), dir); return; }
@@ -160,6 +173,7 @@ function moveNetwork(key, dir) {
 
 /* ─── Mark as read (#22) ───────────────────────────────────────────────── */
 function markRead(b) {
+  b.activityCounts = [0, 0, 0, 0];
   b.unread = 0; b.mentions = 0;
   const last = b.lines[b.lines.length - 1];
   if (last && b.id !== S.active) { b.lastReadId = last.id; b.firstLineUnread = false; }
@@ -171,7 +185,10 @@ function markBufferRead(b) {
 }
 function markAllRead() {
   let n = 0;
-  for (const b of S.buffers.values()) if (b.unread || b.mentions) { markRead(b); n++; }
+  for (const b of S.buffers.values()) {
+    if (b.unread || b.mentions) n++;
+    markRead(b);
+  }
   renderSidebar(); updateTitle();
   // Two commands cover every buffer: clear WeeChat's hotlist and move all read markers.
   if (settings.syncRead && S.connected) {
@@ -235,13 +252,13 @@ function renderSidebar() {
     if (col) continue;
     for (const b of g.items) {
       const lvl = notifyLevel(b);
-      const cls = ['buf', b.id === S.active ? 'active' : '', b.unread || b.mentions ? 'unread' : '', lvl !== 'all' ? 'muted' : ''].join(' ');
+      const cls = ['buf', b.id === S.active ? 'active' : '', b.unread || b.mentions ? 'unread' : '', lvl != null && lvl !== 'all' ? 'muted' : ''].join(' ');
       const closable = b.lv.type === 'channel' || b.lv.type === 'private' || (b.lv.plugin && b.lv.plugin !== 'core' && b.lv.plugin !== 'irc');
       const confirming = S.closeConfirm?.id === b.id;
       const leaveLabel = b.lv.type === 'channel' ? 'Leave channel' : 'Close';
       const srv = g.key === 'pinned' && b.lv.server ? `<span class="b-srv">${esc(b.lv.server)}</span>` : '';
       html += `<div class="buf-row${confirming ? ' confirming' : ''}" data-group="${esc(g.key)}"><button class="${cls}" type="button" data-id="${esc(b.id)}" title="${esc(b.name)}"${draggable ? ' draggable="true"' : ''}>` +
-        `<span class="b-ico">${bufIcon(b)}</span><span class="b-name">${esc(bufLabel(b))}</span>${srv}${lvl !== 'all' ? `<span class="b-muted" title="${NOTIFY_LEVELS[lvl]}">${ico(lvl === 'none' ? 'bellOff' : 'at')}</span>` : ''}${badgeHtml(b)}</button>` +
+        `<span class="b-ico">${bufIcon(b)}</span><span class="b-name">${esc(bufLabel(b))}</span>${srv}${lvl != null && lvl !== 'all' ? `<span class="b-muted" title="${NOTIFY_LEVELS[lvl]}">${ico(lvl === 'none' ? 'bellOff' : 'at')}</span>` : ''}${badgeHtml(b)}</button>` +
         (closable ? `<button class="b-close" type="button" data-close="${esc(b.id)}" title="${confirming ? 'Tap again to confirm' : leaveLabel}" aria-label="${leaveLabel} ${esc(bufLabel(b))}">` +
           (confirming ? `<span>${b.lv.type === 'channel' ? 'Leave?' : 'Close?'}</span>` : ico('x')) + `</button>` : '') +
         `</div>`;

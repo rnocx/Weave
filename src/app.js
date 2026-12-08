@@ -668,7 +668,7 @@ function init() {
       if (last) { b.lastReadId = last.id; b.firstLineUnread = false; }
     } else {
       S.awayMarker = false;
-      b.unread = 0; b.mentions = 0;
+      markRead(b);
       closeNotifications(b);
       renderSidebar(); updateTitle();
       markReadSoon(b);

@@ -161,6 +161,19 @@ async function main() {
       observer.removeEventListener('message', receiveMetadata);
       console.log('Live relay metadata: list/raw buffers arrive without their traffic lines.');
     }
+    // Both the native notify field and the stable hdata fallback must reflect
+    // commands from another client, and menu writes must reach WeeChat.
+    await command(b.id, '/buffer notify highlight');
+    await page.evaluate(() => refreshNotifyLevels());
+    await page.waitForFunction(id => S.buffers.get(id)?.notify === 'highlight', String(b.id));
+    await page.evaluate(id => setNotifyLevel(S.buffers.get(id), 'none'), String(b.id));
+    await page.waitForFunction(id => S.buffers.get(id)?.notify === 'none', String(b.id));
+    await command(b.id, '/eval /buffer set localvar_set_weave_test_notify ${buffer.notify}');
+    assert.equal((await request('GET', `/api/buffers/${b.id}?lines=0`)).body.local_variables.weave_test_notify, '0');
+    await command(b.id, '/buffer notify message');
+    await page.evaluate(() => refreshNotifyLevels());
+    await page.waitForFunction(id => S.buffers.get(id)?.notify === 'message', String(b.id));
+    console.log('Live notifications: external changes and menu writes match WeeChat hdata.');
     assert.deepEqual(errors, []);
     console.log(`Live WeeChat ${version.weechat_version} / API ${version.relay_api_version}: hashed login, history paging${modern ? ', counts and filter events' : ', stable fallbacks'}, and global option changes passed.`);
   } finally {

@@ -3,6 +3,7 @@ function makeBuffer(raw, prev) {
   const id = String(raw.id);
   const b = {
     id, lines: [], nicks: new Map(), nickNames: null, nicksLoaded: false, unread: 0, mentions: 0,
+    notify: null, notifyDirect: false, activityCounts: [0, 0, 0, 0],
     lastReadId: null, firstLineUnread: false, linesCount: null, linesFiltered: null,
     draft: '', filterBusy: false, filterEnabled: null, filterReadPromise: null, filterRefreshNeeded: false, filterRefreshPromise: null,
     fetched: 0, hasMore: false, loadingMore: false, renderCount: RENDER_WINDOW, renderStart: 0,
@@ -33,6 +34,13 @@ function updateBufferFields(b, raw) {
     if (raw[k] !== undefined) b[k] = raw[k];
   }
   b.lv = b.local_variables || {};
+  if (Object.hasOwn(NOTIFY_LEVELS, raw.notify)) {
+    b.notifyDirect = true;
+    applyNotifyLevel(b, raw.notify);
+  } else if (!b.notifyDirect && raw.local_variables?.weave_notify_state) {
+    const match = raw.local_variables.weave_notify_state.match(/^[a-z0-9]+:([0-3])$/);
+    if (match) applyNotifyLevel(b, ['none', 'highlight', 'message', 'all'][+match[1]]);
+  }
   if (Number.isInteger(raw.lines_count) && raw.lines_count >= 0) b.linesCount = raw.lines_count;
   if (Number.isInteger(raw.lines_filtered) && raw.lines_filtered >= 0) b.linesFiltered = raw.lines_filtered;
 }
@@ -114,19 +122,72 @@ function onBuffersLoaded(list) {
   // After a WeeChat restart the previous buffer may only reappear once IRC
   // rejoins — go back to it then, unless the user has moved on.
   S.restore = wanted && target?.name !== wanted ? { name: wanted, from: S.active, until: Date.now() + 60000 } : null;
+  refreshNotifyLevels();
 }
 
 function applyHotlist(list) {
+  for (const b of S.buffers.values()) b.activityCounts = [0, 0, 0, 0];
   for (const h of list) {
     const b = S.buffers.get(String(h.buffer_id));
     if (!b || b.id === S.active) continue;
-    const [, msg = 0, priv = 0, hl = 0] = h.count || [];
-    const lvl = notifyLevel(b);
-    b.unread = lvl === 'none' ? 0 : lvl === 'mentions' ? priv + hl : msg + priv + hl;
-    b.mentions = lvl === 'none' ? 0 : priv + hl;
+    b.activityCounts = Array.from({ length: 4 }, (_, i) => h.count?.[i] || 0);
   }
+  for (const b of S.buffers.values()) updateActivityCounts(b);
   renderSidebar();
   updateTitle();
+}
+
+function updateActivityCounts(b) {
+  const lvl = notifyLevel(b), counts = b.activityCounts;
+  if (lvl != null) {
+    const minimum = { none: 4, highlight: 2, message: 1, all: 0 }[lvl];
+    for (let i = 0; i < minimum; i++) counts[i] = 0;
+  }
+  b.unread = lvl == null ? 0 : counts.reduce((sum, n) => sum + n, 0);
+  b.mentions = lvl == null ? 0 : counts[2] + counts[3];
+}
+
+function applyNotifyLevel(b, lvl) {
+  if (b.notify === lvl) return;
+  b.notify = lvl;
+  updateActivityCounts(b);
+  if (lvl === 'none') closeNotifications(b);
+}
+
+// Before WeeChat 5.0 buffer JSON has no notify field or change event. Read
+// the real hdata value through /eval, without printing into any buffer. One
+// snapshot command covers all buffers; repeat on the existing refresh timer.
+let notifyRead = null;
+async function refreshNotifyLevels(force = false) {
+  if (!S.connected || ![...S.buffers.values()].some(b => !b.notifyDirect)) return;
+  if (notifyRead) {
+    await notifyRead;
+    if (force) return refreshNotifyLevels();
+    return;
+  }
+  const ws = S.ws, core = S.buffers.values().next().value;
+  const token = Date.now().toString(36) + Math.random().toString(36).slice(2);
+  const read = (async () => {
+    try {
+      await request('POST', '/api/input', { buffer_name: core.name,
+        command: '/allbuf /eval /buffer set localvar_set_weave_notify_state ' + token + ':${buffer.notify}' });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      if (ws !== S.ws || !S.connected) return;
+      const r = await request('GET', '/api/buffers?lines=0&nicks=false');
+      if (ws !== S.ws || !S.connected) return;
+      for (const raw of r.body || []) {
+        const b = S.buffers.get(String(raw.id));
+        if (!b || b.notifyDirect) continue;
+        const value = raw.local_variables?.weave_notify_state;
+        if (value?.startsWith(token + ':') && /^[0-3]$/.test(value.slice(token.length + 1))) {
+          applyNotifyLevel(b, ['none', 'highlight', 'message', 'all'][+value.slice(token.length + 1)]);
+        }
+      }
+      renderSidebar(); updateTitle();
+    } catch { /* Leave unknown values unknown; retry on the next refresh. */ }
+  })();
+  notifyRead = read;
+  try { await read; } finally { if (notifyRead === read) notifyRead = null; }
 }
 
 function isVisibleLine(b, l) {
@@ -227,7 +288,9 @@ function refreshBufferFilterHistory(b) {
 }
 
 function refreshFilterState() {
-  if (!S.connected || document.hidden) return;
+  if (!S.connected) return;
+  refreshNotifyLevels();
+  if (document.hidden) return;
   readNickStyle().catch(() => {});
   if (S.smartFilterLegacy && !S.smartFilterBusy) readSmartFilter().catch(() => {});
   const b = activeBuf();
@@ -356,6 +419,7 @@ function handleEvent(msg) {
       if (!body) return;
       const b = makeBuffer(body);
       S.buffers.set(b.id, b);
+      refreshNotifyLevels(true);
       renderSidebar();
       maybeAutoSwitch(b);
       if (!S.active) activate(b.id);
@@ -379,13 +443,15 @@ function handleEvent(msg) {
     case 'buffer_type_changed': case 'buffer_moved': case 'buffer_merged': case 'buffer_unmerged':
     case 'buffer_hidden': case 'buffer_unhidden': case 'buffer_renamed': case 'buffer_title_changed':
     case 'buffer_localvar_added': case 'buffer_localvar_changed': case 'buffer_localvar_removed':
-    case 'buffer_time_for_each_line_changed': case 'buffer_prefix_for_each_line_changed': {
+    case 'buffer_time_for_each_line_changed': case 'buffer_prefix_for_each_line_changed':
+    case 'buffer_notify_changed': {
       const b = S.buffers.get(bid || String(body?.id));
       if (!b || !body) return;
       const oldScriptView = isScriptBuffer(b) ? [b.title, b.lv.filter] : null;
       updateBufferFields(b, body);
       if (oldScriptView && (b.title !== oldScriptView[0] || b.lv.filter !== oldScriptView[1])) b.scriptSelY = null;
       renderSidebar();
+      updateTitle();
       if (b.id === S.active) { renderHeader(); renderComposer(); }
       break;
     }
@@ -525,10 +591,11 @@ function onLineAdded(bid, line) {
   const tags = line.tags || [];
   const self = tags.includes('self_msg');
   const lvl = notifyLevel(b);
-  const mention = visible && !self && lvl !== 'none' && (line.highlight || line.notify_level === 2);
-  if (!seen && visible && !self && lvl !== 'none') {
-    if ((line.notify_level >= 1 || line.highlight) && (lvl === 'all' || mention)) b.unread++;
-    if (mention) b.mentions++;
+  const priority = line.highlight && line.notify_level >= 0 ? 3 : line.notify_level;
+  const mention = visible && !self && lvl != null && lvl !== 'none' && priority >= 2;
+  if (!seen && visible && !self && Number.isInteger(priority) && priority >= 0 && priority <= 3) {
+    b.activityCounts[priority]++;
+    updateActivityCounts(b);
     renderSidebarSoon();
     updateTitle();
   }

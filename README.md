@@ -132,8 +132,10 @@ the macOS build checks and tests against the latest stable WeeChat and `main`.
   the page title and favicon. Notifications can be dismissed (× on in-app
   ones) and are cleared when you open their buffer
 - **Per-buffer notifications** from the buffer menu (right-click / long-press):
-  all messages, mentions only (only highlights count and notify), or mute (no
-  notifications, no counts). Kept in your browser, like pins
+  all activity, messages, highlights and private messages, or mute. These use
+  WeeChat’s per-buffer notify setting; changes here also update WeeChat. Older
+  relays poll for settings changed elsewhere every 15 seconds.
+  Previous browser-only notification preferences are discarded.
 - **Message menu** (right-click / long-press a message): reply to the sender,
   quote it, copy its text or its links
 - **File uploads** to your own [Jirafeau](https://gitlab.com/jirafeau/Jirafeau)
@@ -539,7 +541,7 @@ itself (`enable_crypt` links work).
 | <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>F</kbd> | Search this buffer (<kbd>Enter</kbd> older, <kbd>Shift</kbd>+<kbd>Enter</kbd> newer) |
 | <kbd>Shift</kbd> + <kbd>Esc</kbd> | Mark all buffers as read |
 | <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | Move the current buffer up / down in the sidebar |
-| Right-click a buffer | Buffer menu: pin, move, mark as read, notifications (all / mentions only / mute), leave (long-press on touch screens) |
+| Right-click a buffer | Buffer menu: pin, move, mark as read, WeeChat notifications (all / message / highlight / none), leave (long-press on touch screens) |
 | Right-click a message | Message menu: reply, quote, copy text, copy links (long-press on touch screens) |
 | In `/fset`, `/script`… | The buffer's own WeeChat keys (e.g. <kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>Alt</kbd>+<kbd>Space</kbd> toggle, <kbd>Alt</kbd>+<kbd>Enter</kbd> edit, <kbd>Alt</kbd>+<kbd>F</kbd> <kbd>Alt</kbd>+<kbd>R</kbd> reset) |
 | <kbd>Alt</kbd> + <kbd>1</kbd>…<kbd>0</kbd> | Buffer by number |
@@ -628,7 +630,7 @@ Undo with `sudo tailscale serve --https=8443 off`.
 
 Settings (including an upload password, if set), recent upload links with
 their delete codes, the last connection (host, port, TLS), input history and
-the sidebar layout (pins, order, per-buffer notification levels) are kept in
+the sidebar layout (pins and order) are kept in
 `localStorage`. The password is stored only if you tick **Remember password**:
 unencrypted in a browser, and in the Keychain in the Mac app. Input lines that look like secrets (NickServ/ChanServ
 commands, `/secure`, `/oper`, channel keys, password options) are never saved

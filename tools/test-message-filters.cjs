@@ -23,7 +23,7 @@ async function main() {
       lines.push(filterTest.line(6, ['irc_join'], true));
       lines.push(filterTest.line(7, ['irc_mode', 'irc_smart_filter'], true));
       lines.push(filterTest.line(8, ['irc_privmsg', 'nick_alice'], true));
-      filterTest.raw = { id: 'filters', number: 1, name: 'irc.test.#filters', short_name: '#filters', type: 'formatted',
+      filterTest.raw = { id: 'filters', number: 1, name: 'irc.test.#filters', short_name: '#filters', type: 'formatted', notify: 'all',
         local_variables: { plugin: 'irc', type: 'channel', nick: 'me' }, lines };
       const b = makeBuffer(filterTest.raw); b.lazy = false; b.hasMore = false;
       S.buffers.set(b.id, b); S.active = b.id; S.connected = true;

@@ -285,10 +285,10 @@ function openBufferMenu(anchor, b) {
   if (i < g.items.length - 1) html += `<button class="pop-i" data-act="down">${ico('chevDown')}Move down</button>`;
   if (b.unread || b.mentions) html += `<button class="pop-i" data-act="read">${ico('checks')}Mark as read</button>`;
   if (g.key !== 'pinned' && layout.order[g.key]) html += `<button class="pop-i" data-act="reset">${ico('refresh')}Reset order of ${esc(g.key === 'core' ? 'WeeChat' : g.label)}</button>`;
-  html += `<div class="pop-sep"></div><div class="pop-lbl">Notify me about</div>`;
+  html += `<div class="pop-sep"></div><div class="pop-lbl">WeeChat notifications</div>`;
   for (const [lvl, label] of Object.entries(NOTIFY_LEVELS)) {
     const on = notifyLevel(b) === lvl;
-    html += `<button class="pop-i${on ? ' on' : ''}" data-act="notify" data-lvl="${lvl}" aria-pressed="${on}">${ico({ all: 'bell', mentions: 'at', none: 'bellOff' }[lvl])}${label}${on ? ico('check', 'pop-check') : ''}</button>`;
+    html += `<button class="pop-i${on ? ' on' : ''}" data-act="notify" data-lvl="${lvl}" ${!S.connected || b.notifyBusy ? 'disabled' : ''} aria-pressed="${on}">${ico({ all: 'bell', message: 'bell', highlight: 'at', none: 'bellOff' }[lvl])}${label}${on ? ico('check', 'pop-check') : ''}</button>`;
   }
   if (closable) html += `<div class="pop-sep"></div><button class="pop-i danger" data-act="close">${ico('x')}${b.lv.type === 'channel' ? 'Leave channel' : 'Close'}</button>`;
   const p = openPopover(anchor, html);
