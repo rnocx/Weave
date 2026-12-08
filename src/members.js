@@ -253,7 +253,9 @@ function openNetworkMenu(anchor, key) {
   const networks = buildGroups().filter(g => g.key.startsWith('irc:'));
   const index = networks.findIndex(g => g.key === key), g = networks[index];
   if (!g) return;
-  let html = `<div class="pop-h"><div><b>${esc(g.label)}</b><small>Network order on this device</small></div></div>`;
+  let html = `<div class="pop-h"><div><b>${esc(g.label)}</b><small>Network options</small></div></div>`;
+  const network = g.server || g.items.find(b => b.lv.server);
+  if (network) html += `<button class="pop-i" data-act="channels" ${S.connected ? '' : 'disabled'}>${ico('hash')}Browse channels</button>`;
   if (index > 0) html += `<button class="pop-i" data-act="up">${ico('chevUp')}Move network up</button>`;
   if (index < networks.length - 1) html += `<button class="pop-i" data-act="down">${ico('chevDown')}Move network down</button>`;
   if (layout.networks.length) html += `<button class="pop-i" data-act="reset-networks">${ico('refresh')}Reset network order</button>`;
@@ -264,6 +266,7 @@ function openNetworkMenu(anchor, key) {
     const action = e.target.closest('[data-act]')?.dataset.act;
     if (!action) return;
     closePopover();
+    if (action === 'channels') { openChannelList(network); return; }
     if (action === 'up' || action === 'down') moveNetwork(key, action === 'up' ? -1 : 1);
     else if (action === 'reset-networks') { layout.networks = []; saveLayout(); renderSidebar(); }
     else if (action === 'reset-channels') resetOrder(key);
@@ -373,7 +376,9 @@ function insertMention(nick) {
 
 function openJoinPopover(anchor, serverBuf) {
   const p = openPopover(anchor, `<form><label for="joinIn">Join a channel on ${esc(serverBuf.lv.server || serverBuf.short_name)}</label>` +
-    `<input id="joinIn" class="input" placeholder="#channel" autocomplete="off" spellcheck="false"><button class="btn primary" type="submit">Join</button></form>`);
+    `<input id="joinIn" class="input" placeholder="#channel" autocomplete="off" spellcheck="false"><button class="btn primary" type="submit">Join</button></form>` +
+    `<button class="pop-i" type="button" data-browse-channels ${S.connected ? '' : 'disabled'}>${ico('hash')}Browse channels on this network</button>`);
+  $('[data-browse-channels]', p).addEventListener('click', () => { closePopover(); openChannelList(serverBuf); });
   const inp = $('#joinIn', p);
   inp.focus();
   $('form', p).addEventListener('submit', e => {

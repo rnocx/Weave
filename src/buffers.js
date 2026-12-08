@@ -448,8 +448,10 @@ function handleEvent(msg) {
       const b = S.buffers.get(bid || String(body?.id));
       if (!b || !body) return;
       const oldScriptView = isScriptBuffer(b) ? [b.title, b.lv.filter] : null;
+      const oldChannelView = isChannelList(b) ? [b.title, b.lv.filter, b.lv.server] : null;
       updateBufferFields(b, body);
       if (oldScriptView && (b.title !== oldScriptView[0] || b.lv.filter !== oldScriptView[1])) b.scriptSelY = null;
+      if (oldChannelView && (b.title !== oldChannelView[0] || b.lv.filter !== oldChannelView[1] || b.lv.server !== oldChannelView[2])) b.channelSelY = null;
       renderSidebar();
       updateTitle();
       if (b.id === S.active) { renderHeader(); renderComposer(); }
@@ -460,6 +462,7 @@ function handleEvent(msg) {
       if (!b) return;
       updateBufferFields(b, body || {});
       b.lines = []; b.hasMore = false; b.fetched = 0; b.scriptSelY = null;
+      b.channelSelY = null;
       b.lastReadId = null; b.firstLineUnread = false;
       if (b.id === S.active) renderMessages();
       break;
@@ -490,6 +493,7 @@ function handleEvent(msg) {
       if (b.linesCount != null) b.linesCount = Math.max(0, b.linesCount - 1);
       if (b.linesFiltered != null && removed.displayed === false) b.linesFiltered = Math.max(0, b.linesFiltered - 1);
       if (b.scriptSelY === removed.y) b.scriptSelY = null;
+      if (b.channelSelY === removed.y) b.channelSelY = null;
       if (b.id === S.active) {
         if (b.lv.plugin === 'fset' && S.fsetSelY === removed.y) S.fsetSelY = null;
         if (S.search) { refreshSearchHits(b); updateSearchUI(); }
@@ -619,6 +623,7 @@ function noteSwitchIntent(buf, text) {
   S.pendingSwitch = { name: target.toLowerCase(), server, until: Date.now() + 15000 };
 }
 function maybeAutoSwitch(b) {
+  if (maybeOpenChannelList(b)) return;
   const r = S.restore;
   if (r && b.name === r.name) {
     S.restore = null;

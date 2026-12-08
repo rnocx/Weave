@@ -1497,8 +1497,10 @@ function handleEvent(msg) {
       const b = S.buffers.get(bid || String(body?.id));
       if (!b || !body) return;
       const oldScriptView = isScriptBuffer(b) ? [b.title, b.lv.filter] : null;
+      const oldChannelView = isChannelList(b) ? [b.title, b.lv.filter, b.lv.server] : null;
       updateBufferFields(b, body);
       if (oldScriptView && (b.title !== oldScriptView[0] || b.lv.filter !== oldScriptView[1])) b.scriptSelY = null;
+      if (oldChannelView && (b.title !== oldChannelView[0] || b.lv.filter !== oldChannelView[1] || b.lv.server !== oldChannelView[2])) b.channelSelY = null;
       renderSidebar();
       updateTitle();
       if (b.id === S.active) { renderHeader(); renderComposer(); }
@@ -1509,6 +1511,7 @@ function handleEvent(msg) {
       if (!b) return;
       updateBufferFields(b, body || {});
       b.lines = []; b.hasMore = false; b.fetched = 0; b.scriptSelY = null;
+      b.channelSelY = null;
       b.lastReadId = null; b.firstLineUnread = false;
       if (b.id === S.active) renderMessages();
       break;
@@ -1539,6 +1542,7 @@ function handleEvent(msg) {
       if (b.linesCount != null) b.linesCount = Math.max(0, b.linesCount - 1);
       if (b.linesFiltered != null && removed.displayed === false) b.linesFiltered = Math.max(0, b.linesFiltered - 1);
       if (b.scriptSelY === removed.y) b.scriptSelY = null;
+      if (b.channelSelY === removed.y) b.channelSelY = null;
       if (b.id === S.active) {
         if (b.lv.plugin === 'fset' && S.fsetSelY === removed.y) S.fsetSelY = null;
         if (S.search) { refreshSearchHits(b); updateSearchUI(); }
@@ -1668,6 +1672,7 @@ function noteSwitchIntent(buf, text) {
   S.pendingSwitch = { name: target.toLowerCase(), server, until: Date.now() + 15000 };
 }
 function maybeAutoSwitch(b) {
+  if (maybeOpenChannelList(b)) return;
   const r = S.restore;
   if (r && b.name === r.name) {
     S.restore = null;
@@ -2000,6 +2005,7 @@ function renderHeader() {
   $('#btnSearch').hidden = b.type === 'free';
   $('#fsetBar').hidden = b.lv.plugin !== 'fset';
   renderScriptBar();
+  renderChannelListBar();
   const hasNl = !!b.nicklist;
   $('#btnMembers').hidden = !hasNl;
   document.title = titleText();
@@ -2019,12 +2025,14 @@ function renderComposer() {
     lv.type === 'private' ? `Message ${b.short_name}` :
     lv.plugin === 'fset' ? 'Filter options (e.g. relay.* or c:weechat.color.*), or type a command' :
     isScriptBuffer(b) ? 'Filter scripts (words, tags, language), or type a command' :
+    isChannelList(b) ? 'Filter channels (n:name, t:topic, u:100), or type a command' :
     `Type a command for ${b.short_name || b.name}`;
   updateSendBtn();
 }
 
 function renderEmpty() {
   $('#scriptBar').hidden = true;
+  $('#channelListBar').hidden = true;
   $('#msgs').innerHTML = `<div class="buf-empty"><div class="big">${ico('msg')}</div><h3>No buffer selected</h3><div>Pick a buffer from the sidebar.</div></div>`;
   $('#tbTitle').innerHTML = ''; $('#tbTopic').innerHTML = '';
 }
@@ -2106,7 +2114,8 @@ function lineHtml(ctx, l) {
   const b = ctx.buf;
   if (b.type === 'free') {
     const scriptRow = isScriptBuffer(b) && scriptListCount(b) != null && l.y >= 0 && l.y < scriptListCount(b);
-    return `<div class="row free${b.lv.plugin === 'fset' || scriptRow ? ' clickable' : ''}" data-y="${esc(l.y)}"${scriptRow ? ' role="button" tabindex="0" aria-pressed="false"' : ''}>${renderAnsi(l.message) || '&nbsp;'}</div>`;
+    const actionRow = scriptRow || (isChannelList(b) && !!channelListRow(l));
+    return `<div class="row free${b.lv.plugin === 'fset' || actionRow ? ' clickable' : ''}" data-y="${esc(l.y)}"${actionRow ? ' role="button" tabindex="0" aria-pressed="false"' : ''}>${renderAnsi(l.message, { links: !isChannelList(b) }) || '&nbsp;'}</div>`;
   }
   let html = '';
   // Read marker goes before the first visible line after the last-read one.
@@ -2548,6 +2557,10 @@ function handleBufferKey(e) {
       const action = hit.command.match(/^\/script (show|load|unload|reload|toggleautoload|hold|install|remove|-up|-down)$/)?.[1];
       if (action) scriptAction(action);
       else runScriptCommand(b, splitCommands(hit.command));
+    } else if (isChannelList(b)) {
+      const action = { '/list -join': 'join', '/list -up': 'previous', '/list -down': 'next' }[hit.command];
+      if (action) channelListAction(action);
+      else runChannelListCommand(b, hit.command);
     } else runBufferCommand(b, hit.command);
     return true;
   }
@@ -2598,6 +2611,7 @@ async function pullWeeChatInput(b) {
 function revealFreeSelection() {
   const b = activeBuf();
   if (isScriptBuffer(b)) { revealScriptSelection(b); return; }
+  if (isChannelList(b)) { revealChannelSelection(b); return; }
   if (b?.lv.plugin !== 'fset') return;
   const box = $('#msgs');
   box.querySelectorAll('.fset-sel').forEach(r => r.classList.remove('fset-sel'));
@@ -2749,6 +2763,146 @@ function confirmScriptAction() {
   }
   runScriptCommand(c.b, c.action === 'enable' ? ['/script enable'] : [`/script -go ${c.y}`, `/script ${c.action} ${c.y}`],
     c.action === 'enable' ? null : { y: c.y, message: stripAnsi(c.message), title: c.title });
+}
+/* ─── IRC channel lists: each free-content buffer belongs to one network. ─── */
+function isChannelList(b) { return b?.type === 'free' && b.lv.plugin === 'irc' && b.lv.type === 'list' && !!b.lv.server; }
+function channelListRow(line) {
+  // WeeChat renders channel name, user count, then topic. Never interpret
+  // topic text as a command, or assume a translated title is machine data.
+  const text = stripAnsi(line?.message || '');
+  const m = text.match(/^([^\s,;\\\x00-\x1f\x7f]+)\s+(\d+)(?:\s|$)/);
+  return m && !/^[-/]/.test(m[1]) ? { name: m[1], users: Number(m[2]), text } : null;
+}
+function selectedChannelLine(b) {
+  return b.lines.find(l => l.y === b.channelSelY && channelListRow(l));
+}
+function renderChannelListBar() {
+  const b = activeBuf(), bar = $('#channelListBar');
+  bar.hidden = !isChannelList(b);
+  if (bar.hidden) return;
+  const row = channelListRow(selectedChannelLine(b));
+  const count = b.lines.filter(channelListRow).length;
+  $('#channelListSelection').textContent = `${b.lv.server} · ` + (b.channelBusy ? 'Working…' : row ?
+    `${row.name} · ${row.users} users` : count ? 'Select a channel' : 'No channels listed · refresh or reset the filter');
+  for (const button of $$('[data-channel-action]', bar)) {
+    const needsSelection = ['join', 'previous', 'next'].includes(button.dataset.channelAction);
+    button.disabled = !S.connected || !!b.channelBusy || (needsSelection && (button.dataset.channelAction === 'join' ? !row : !count));
+  }
+  for (const element of $$('.row.free[role=button]', $('#msgs'))) {
+    const selected = !!row && +element.dataset.y === b.channelSelY;
+    element.classList.toggle('channel-sel', selected);
+    element.setAttribute('aria-pressed', String(selected));
+  }
+}
+function revealChannelSelection(b) {
+  const box = $('#msgs');
+  if (!b.channelBusy) {
+    const selected = $$('.row.free[role=button]', box).filter(row => row.firstElementChild?.style.background);
+    if (selected.length === 1) b.channelSelY = +selected[0].dataset.y;
+    if (!selectedChannelLine(b)) b.channelSelY = null;
+  }
+  renderChannelListBar();
+  const selected = $('.channel-sel', box);
+  if (selected) {
+    const rr = selected.getBoundingClientRect(), br = box.getBoundingClientRect();
+    if (rr.top < br.top || rr.bottom > br.bottom) selected.scrollIntoView({ block: 'nearest' });
+  }
+}
+async function openChannelList(network) {
+  if (!S.connected || !network?.lv.server) return;
+  const server = network.lv.server;
+  const existing = [...S.buffers.values()].find(b => isChannelList(b) && b.lv.server === server);
+  if (existing) { activate(existing.id); return; }
+  const intent = { server, from: S.active, ws: S.ws, until: Date.now() + 15000 };
+  S.channelListIntent = intent;
+  try {
+    // The buffer context identifies the network without quoting a server name
+    // into a command or relying on WeeChat's currently displayed buffer.
+    await request('POST', '/api/input', { buffer_name: network.name, command: '/list' });
+  } catch (e) {
+    if (S.channelListIntent === intent) S.channelListIntent = null;
+    toast(e.message || 'Could not open the channel list', { error: true });
+  }
+}
+function maybeOpenChannelList(b) {
+  const intent = S.channelListIntent;
+  if (!intent || !isChannelList(b) || b.lv.server !== intent.server) return false;
+  S.channelListIntent = null;
+  if (intent.ws !== S.ws || Date.now() > intent.until || S.active !== intent.from) return false;
+  activate(b.id);
+  return true;
+}
+async function readChannelList(b, ws) {
+  const r = await request('GET', `/api/buffers/${b.id}?lines=1&nicks=false&colors=ansi`);
+  if (!S.connected || ws !== S.ws || S.buffers.get(b.id) !== b || !isChannelList(b)) throw new Error('Channel list is no longer available');
+  if (!Array.isArray(r.body?.lines)) throw new Error('Could not read the channel list');
+  updateBufferFields(b, r.body);
+  b.lines = r.body.lines;
+  if (S.active === b.id) { renderHeader(); renderMessages(); }
+}
+async function runChannelListCommand(b, command, target = null) {
+  if (!isChannelList(b) || !S.connected || b.channelBusy) return;
+  const ws = S.ws, server = b.lv.server;
+  const selectionOnly = /^\/list -go (?:\d+|end)$/.test(command || '');
+  b.channelBusy = true;
+  renderChannelListBar();
+  try {
+    if (target) {
+      // Check the server snapshot before acting: filtering, sorting, refresh,
+      // or another client can replace a row while the user is selecting it.
+      await readChannelList(b, ws);
+      const current = channelListRow(b.lines.find(l => l.y === target.y));
+      if (b.lv.server !== server || current?.text !== target.text || S.active !== b.id) {
+        b.channelSelY = null;
+        throw new Error('The channel list changed. Select the channel again before joining.');
+      }
+      // Join the verified name in this list buffer's network context. This
+      // also avoids acting on a selection moved by another relay client.
+      command = '/join ' + current.name;
+      noteSwitchIntent(b, command);
+    }
+    if (!S.connected || ws !== S.ws || S.buffers.get(b.id) !== b) throw new Error('Channel list is no longer available');
+    await request('POST', '/api/input', { buffer_name: b.name, command });
+    // Selection redraws only the affected rows through sync. Avoid fetching
+    // a large network's entire list on every click or arrow key.
+    if (!target && !selectionOnly) await readChannelList(b, ws);
+  } catch (e) {
+    if (target && S.pendingSwitch?.server === server && S.pendingSwitch?.name === target.name.toLowerCase()) S.pendingSwitch = null;
+    toast(e.message || 'Channel list command failed', { error: true });
+  } finally {
+    b.channelBusy = false;
+    if (S.active === b.id) {
+      if (selectionOnly) renderChannelListBar();
+      else revealChannelSelection(b);
+    }
+  }
+}
+function channelListClick(b, y) {
+  if (!isChannelList(b) || b.channelBusy || !S.connected || !channelListRow(b.lines.find(l => l.y === y))) return;
+  b.channelSelY = y;
+  runChannelListCommand(b, `/list -go ${y}`);
+}
+function channelListAction(action) {
+  const b = activeBuf();
+  if (!isChannelList(b) || !S.connected || b.channelBusy) return;
+  if (action === 'join') {
+    const line = selectedChannelLine(b), row = channelListRow(line);
+    if (row) runChannelListCommand(b, null, { y: line.y, ...row });
+    return;
+  }
+  if (action === 'previous' || action === 'next') {
+    const rows = b.lines.filter(channelListRow).sort((a, b) => a.y - b.y);
+    if (!rows.length) return;
+    const index = rows.findIndex(l => l.y === b.channelSelY);
+    const next = index < 0 ? 0 : clamp(index + (action === 'next' ? 1 : -1), 0, rows.length - 1);
+    channelListClick(b, rows[next].y);
+    return;
+  }
+  const commands = { refresh: '$', reset: '*', name: 's:name2', users: 's:-users,name2' };
+  if (Object.hasOwn(commands, action)) {
+    b.channelSelY = null;
+    runChannelListCommand(b, commands[action]);
+  }
 }
 /* ═══════════════════════════════════════════════════════════════════════════
    Rendering — nicklist
@@ -3005,7 +3159,9 @@ function openNetworkMenu(anchor, key) {
   const networks = buildGroups().filter(g => g.key.startsWith('irc:'));
   const index = networks.findIndex(g => g.key === key), g = networks[index];
   if (!g) return;
-  let html = `<div class="pop-h"><div><b>${esc(g.label)}</b><small>Network order on this device</small></div></div>`;
+  let html = `<div class="pop-h"><div><b>${esc(g.label)}</b><small>Network options</small></div></div>`;
+  const network = g.server || g.items.find(b => b.lv.server);
+  if (network) html += `<button class="pop-i" data-act="channels" ${S.connected ? '' : 'disabled'}>${ico('hash')}Browse channels</button>`;
   if (index > 0) html += `<button class="pop-i" data-act="up">${ico('chevUp')}Move network up</button>`;
   if (index < networks.length - 1) html += `<button class="pop-i" data-act="down">${ico('chevDown')}Move network down</button>`;
   if (layout.networks.length) html += `<button class="pop-i" data-act="reset-networks">${ico('refresh')}Reset network order</button>`;
@@ -3016,6 +3172,7 @@ function openNetworkMenu(anchor, key) {
     const action = e.target.closest('[data-act]')?.dataset.act;
     if (!action) return;
     closePopover();
+    if (action === 'channels') { openChannelList(network); return; }
     if (action === 'up' || action === 'down') moveNetwork(key, action === 'up' ? -1 : 1);
     else if (action === 'reset-networks') { layout.networks = []; saveLayout(); renderSidebar(); }
     else if (action === 'reset-channels') resetOrder(key);
@@ -3125,7 +3282,9 @@ function insertMention(nick) {
 
 function openJoinPopover(anchor, serverBuf) {
   const p = openPopover(anchor, `<form><label for="joinIn">Join a channel on ${esc(serverBuf.lv.server || serverBuf.short_name)}</label>` +
-    `<input id="joinIn" class="input" placeholder="#channel" autocomplete="off" spellcheck="false"><button class="btn primary" type="submit">Join</button></form>`);
+    `<input id="joinIn" class="input" placeholder="#channel" autocomplete="off" spellcheck="false"><button class="btn primary" type="submit">Join</button></form>` +
+    `<button class="pop-i" type="button" data-browse-channels ${S.connected ? '' : 'disabled'}>${ico('hash')}Browse channels on this network</button>`);
+  $('[data-browse-channels]', p).addEventListener('click', () => { closePopover(); openChannelList(serverBuf); });
   const inp = $('#joinIn', p);
   inp.focus();
   $('form', p).addEventListener('submit', e => {
@@ -4470,6 +4629,7 @@ function setConnStatus(kind, label, sub) {
   if (sub !== undefined) $('#connSub').textContent = sub;
   updateSendBtn();
   renderScriptBar();
+  renderChannelListBar();
 }
 function showBanner(text, { login = false } = {}) {
   const bn = $('#banner');
@@ -5166,6 +5326,7 @@ function init() {
     const fr = e.target.closest('.row.free[data-y]');
     if (fr && activeBuf()?.lv.plugin === 'fset') { fsetClick(activeBuf(), +fr.dataset.y); return; }
     if (fr && isScriptBuffer(activeBuf()) && !e.target.closest('a')) { scriptClick(activeBuf(), +fr.dataset.y); return; }
+    if (fr && isChannelList(activeBuf()) && !e.target.closest('a')) { channelListClick(activeBuf(), +fr.dataset.y); return; }
     const img = e.target.closest('.media img');
     if (img) window.open(img.dataset.full, '_blank', 'noopener');
   });
@@ -5207,13 +5368,18 @@ function init() {
   });
   box.addEventListener('keydown', e => {
     const row = e.target.closest('.row.free[role=button]');
-    if (!row || !isScriptBuffer(activeBuf()) || e.target.closest('a') || (e.key !== 'Enter' && e.key !== ' ')) return;
+    if (!row || (!isScriptBuffer(activeBuf()) && !isChannelList(activeBuf())) || e.target.closest('a') || (e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
-    scriptClick(activeBuf(), +row.dataset.y);
+    if (isChannelList(activeBuf())) channelListClick(activeBuf(), +row.dataset.y);
+    else scriptClick(activeBuf(), +row.dataset.y);
   });
   $('#scriptBar').addEventListener('click', e => {
     const btn = e.target.closest('[data-script-action]');
     if (btn && !btn.disabled) scriptAction(btn.dataset.scriptAction);
+  });
+  $('#channelListBar').addEventListener('click', e => {
+    const button = e.target.closest('[data-channel-action]');
+    if (button && !button.disabled) channelListAction(button.dataset.channelAction);
   });
   $('#scriptConfirmApply').addEventListener('click', confirmScriptAction);
   $('#scriptConfirmCancel').addEventListener('click', () => $('#scriptConfirmDlg').close());

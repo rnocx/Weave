@@ -51,6 +51,10 @@ function handleBufferKey(e) {
       const action = hit.command.match(/^\/script (show|load|unload|reload|toggleautoload|hold|install|remove|-up|-down)$/)?.[1];
       if (action) scriptAction(action);
       else runScriptCommand(b, splitCommands(hit.command));
+    } else if (isChannelList(b)) {
+      const action = { '/list -join': 'join', '/list -up': 'previous', '/list -down': 'next' }[hit.command];
+      if (action) channelListAction(action);
+      else runChannelListCommand(b, hit.command);
     } else runBufferCommand(b, hit.command);
     return true;
   }
@@ -101,6 +105,7 @@ async function pullWeeChatInput(b) {
 function revealFreeSelection() {
   const b = activeBuf();
   if (isScriptBuffer(b)) { revealScriptSelection(b); return; }
+  if (isChannelList(b)) { revealChannelSelection(b); return; }
   if (b?.lv.plugin !== 'fset') return;
   const box = $('#msgs');
   box.querySelectorAll('.fset-sel').forEach(r => r.classList.remove('fset-sel'));

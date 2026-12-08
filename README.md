@@ -121,6 +121,13 @@ the macOS build checks and tests against the latest stable WeeChat and `main`.
   errors, including held scripts, missing language plugins, and failed downloads.
   If downloads are disabled and `/script` won't open a buffer, run
   `/script enable`, then `/script` again.
+- **Network channel lists:** choose Browse channels from a network's menu or
+  Join popup to open its WeeChat `/list` buffer. Click or tap a row, then Join
+  channel. The toolbar also refreshes the list, resets the filter, and sorts
+  by name or user count. Each network has its own list and actions. Arrow keys
+  move the selection and Ctrl+J joins it. Enter WeeChat filters in the message
+  box, such as `n:weechat`, `t:support`, or `u:100`. Joining verifies the row
+  against the server before sending the command.
 - Read-state sync: clears WeeChat's hotlist and moves its read marker as you
   read. Optionally switches WeeChat's current buffer too
 - Typing notifications: a label above the message box names who is typing, and

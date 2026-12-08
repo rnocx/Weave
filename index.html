@@ -162,6 +162,16 @@
       <button class="pill-btn" type="button" data-script-action="update" title="Refresh WeeChat’s cached script catalogue">Refresh catalogue</button>
       <button class="pill-btn" type="button" data-script-action="enable">Enable downloads…</button>
     </div>
+    <div id="channelListBar" class="tool-bar script-bar channel-list-bar" role="toolbar" aria-label="Channel list actions" hidden>
+      <span id="channelListSelection" class="script-selection" aria-live="polite">Select a channel</span>
+      <button class="icon-btn" type="button" data-channel-action="previous" title="Previous channel (↑)" aria-label="Previous channel"><svg class="i" data-i="chevUp"></svg></button>
+      <button class="icon-btn" type="button" data-channel-action="next" title="Next channel (↓)" aria-label="Next channel"><svg class="i" data-i="chevDown"></svg></button>
+      <button class="pill-btn primary" type="button" data-channel-action="join" title="Join the selected channel (Ctrl+J)">Join channel</button>
+      <button class="pill-btn" type="button" data-channel-action="refresh">Refresh list</button>
+      <button class="pill-btn" type="button" data-channel-action="name">Sort by name</button>
+      <button class="pill-btn" type="button" data-channel-action="users">Sort by users</button>
+      <button class="pill-btn" type="button" data-channel-action="reset">Reset filter</button>
+    </div>
     <div class="msgs-wrap">
       <div id="msgs" class="msgs" role="log" aria-live="polite"></div>
       <button id="jump" class="jump" type="button" hidden><svg class="i" data-i="down"></svg><span></span></button>

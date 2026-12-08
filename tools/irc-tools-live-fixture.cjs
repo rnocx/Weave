@@ -5,6 +5,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 module.exports = async function checkIrcTools(page, request, core) {
   const sockets = new Set();
+  const channelCommands = [];
   let current, nick = 'weave-test';
   const server = net.createServer(socket => {
     sockets.add(socket); current = socket;
@@ -31,7 +32,15 @@ module.exports = async function checkIrcTools(page, request, core) {
         if (command === 'NICK') nick = parts[1].replace(/^:/, '');
         if (command === 'USER') { user = true; welcome(); }
         if (command === 'PING') reply(':irc.test PONG ' + parts.slice(1).join(' '));
+        if (command === 'LIST') {
+          channelCommands.push({ command, socket });
+          reply(`:irc.test 321 ${nick} Channel :Users Name`);
+          reply(`:irc.test 322 ${nick} #shared 42 :A channel available on both networks`);
+          reply(`:irc.test 322 ${nick} #weechat 7 :WeeChat support`);
+          reply(`:irc.test 323 ${nick} :End of LIST`);
+        }
         if (command === 'JOIN') {
+          channelCommands.push({ command, channel: parts[1], socket });
           const channel = parts[1];
           reply(`:${nick}!test@localhost JOIN :${channel}`);
           reply(`:irc.test 353 ${nick} = ${channel} :@${nick} alice`);
@@ -131,6 +140,39 @@ module.exports = async function checkIrcTools(page, request, core) {
     await page.evaluate(() => readNickStyle());
     await page.waitForFunction(() => document.querySelectorAll('#msgs .nick.offline').length === 0);
     console.log('Live nick presence: configured away/offline colors, AWAY/back, PART/JOIN, NICK, QUIT and disabling offline coloring passed.');
+    await page.evaluate(() => openChannelList([...S.buffers.values()].find(b => b.lv.server === 'weave-tools' && b.lv.type === 'server')));
+    await page.waitForFunction(() => isChannelList(activeBuf()) && activeBuf().lines.filter(channelListRow).length === 2);
+    assert.match(await page.locator('#channelListSelection').textContent(), /^weave-tools ·/);
+    await page.locator('#input').fill('n:weechat');
+    await page.locator('#btnSend').click();
+    await page.waitForFunction(() => !activeBuf().channelBusy && activeBuf().lines.filter(channelListRow).length === 1);
+    assert.equal(await page.locator('.row.free[role=button]').count(), 1);
+    await page.locator('[data-channel-action="reset"]').click();
+    await page.waitForFunction(() => !activeBuf().channelBusy && activeBuf().lines.filter(channelListRow).length === 2);
+    await page.locator('[data-channel-action="users"]').click();
+    await page.waitForFunction(() => !activeBuf().channelBusy);
+    await page.locator('.row.free[role=button]').filter({ hasText: '#shared' }).click();
+    await page.waitForFunction(() => !activeBuf().channelBusy);
+    await page.locator('[data-channel-action="join"]').click();
+    await page.waitForFunction(() => activeBuf()?.lv.server === 'weave-tools' && activeBuf()?.short_name === '#shared');
+    await command('/server add weave-list-other 127.0.0.1/' + server.address().port + ' -notls');
+    await command('/set irc.server.weave-list-other.nicks weave-test');
+    await command('/connect weave-list-other');
+    await page.waitForFunction(() => [...S.buffers.values()].some(b => b.lv.server === 'weave-list-other' && b.lv.nick === 'weave-test'));
+    await page.evaluate(() => openChannelList([...S.buffers.values()].find(b => b.lv.server === 'weave-list-other' && b.lv.type === 'server')));
+    await page.waitForFunction(() => isChannelList(activeBuf()) && activeBuf().lv.server === 'weave-list-other' && activeBuf().lines.filter(channelListRow).length === 2);
+    await page.locator('.row.free[role=button]').filter({ hasText: '#shared' }).click();
+    await page.waitForFunction(() => !activeBuf().channelBusy);
+    await page.locator('[data-channel-action="join"]').click();
+    await page.waitForFunction(() => activeBuf()?.lv.server === 'weave-list-other' && activeBuf()?.short_name === '#shared');
+    const listRequests = channelCommands.filter(c => c.command === 'LIST');
+    const joins = channelCommands.filter(c => c.command === 'JOIN' && c.channel === '#shared');
+    assert.equal(listRequests.length, 2);
+    assert.equal(joins.length, 2);
+    assert.notEqual(joins[0].socket, joins[1].socket, 'identical channel names join on distinct IRC connections');
+    assert.equal(joins[0].socket, listRequests[0].socket);
+    assert.equal(joins[1].socket, listRequests[1].socket);
+    console.log('Live channel lists: LIST rows, native filter/sort, selection, and joining the same name on two networks passed.');
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise(resolve => server.close(resolve));

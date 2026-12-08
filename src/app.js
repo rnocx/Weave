@@ -391,6 +391,7 @@ function init() {
     const fr = e.target.closest('.row.free[data-y]');
     if (fr && activeBuf()?.lv.plugin === 'fset') { fsetClick(activeBuf(), +fr.dataset.y); return; }
     if (fr && isScriptBuffer(activeBuf()) && !e.target.closest('a')) { scriptClick(activeBuf(), +fr.dataset.y); return; }
+    if (fr && isChannelList(activeBuf()) && !e.target.closest('a')) { channelListClick(activeBuf(), +fr.dataset.y); return; }
     const img = e.target.closest('.media img');
     if (img) window.open(img.dataset.full, '_blank', 'noopener');
   });
@@ -432,13 +433,18 @@ function init() {
   });
   box.addEventListener('keydown', e => {
     const row = e.target.closest('.row.free[role=button]');
-    if (!row || !isScriptBuffer(activeBuf()) || e.target.closest('a') || (e.key !== 'Enter' && e.key !== ' ')) return;
+    if (!row || (!isScriptBuffer(activeBuf()) && !isChannelList(activeBuf())) || e.target.closest('a') || (e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
-    scriptClick(activeBuf(), +row.dataset.y);
+    if (isChannelList(activeBuf())) channelListClick(activeBuf(), +row.dataset.y);
+    else scriptClick(activeBuf(), +row.dataset.y);
   });
   $('#scriptBar').addEventListener('click', e => {
     const btn = e.target.closest('[data-script-action]');
     if (btn && !btn.disabled) scriptAction(btn.dataset.scriptAction);
+  });
+  $('#channelListBar').addEventListener('click', e => {
+    const button = e.target.closest('[data-channel-action]');
+    if (button && !button.disabled) channelListAction(button.dataset.channelAction);
   });
   $('#scriptConfirmApply').addEventListener('click', confirmScriptAction);
   $('#scriptConfirmCancel').addEventListener('click', () => $('#scriptConfirmDlg').close());

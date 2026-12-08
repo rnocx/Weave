@@ -304,6 +304,7 @@ function renderHeader() {
   $('#btnSearch').hidden = b.type === 'free';
   $('#fsetBar').hidden = b.lv.plugin !== 'fset';
   renderScriptBar();
+  renderChannelListBar();
   const hasNl = !!b.nicklist;
   $('#btnMembers').hidden = !hasNl;
   document.title = titleText();
@@ -323,12 +324,14 @@ function renderComposer() {
     lv.type === 'private' ? `Message ${b.short_name}` :
     lv.plugin === 'fset' ? 'Filter options (e.g. relay.* or c:weechat.color.*), or type a command' :
     isScriptBuffer(b) ? 'Filter scripts (words, tags, language), or type a command' :
+    isChannelList(b) ? 'Filter channels (n:name, t:topic, u:100), or type a command' :
     `Type a command for ${b.short_name || b.name}`;
   updateSendBtn();
 }
 
 function renderEmpty() {
   $('#scriptBar').hidden = true;
+  $('#channelListBar').hidden = true;
   $('#msgs').innerHTML = `<div class="buf-empty"><div class="big">${ico('msg')}</div><h3>No buffer selected</h3><div>Pick a buffer from the sidebar.</div></div>`;
   $('#tbTitle').innerHTML = ''; $('#tbTopic').innerHTML = '';
 }

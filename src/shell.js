@@ -16,6 +16,7 @@ function setConnStatus(kind, label, sub) {
   if (sub !== undefined) $('#connSub').textContent = sub;
   updateSendBtn();
   renderScriptBar();
+  renderChannelListBar();
 }
 function showBanner(text, { login = false } = {}) {
   const bn = $('#banner');

@@ -5,6 +5,7 @@
   "sidebar.js",
   "messages.js",
   "tool-buffers.js",
+  "channel-list.js",
   "members.js",
   "irc-tools.js",
   "composer.js",

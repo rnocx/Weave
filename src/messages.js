@@ -76,7 +76,8 @@ function lineHtml(ctx, l) {
   const b = ctx.buf;
   if (b.type === 'free') {
     const scriptRow = isScriptBuffer(b) && scriptListCount(b) != null && l.y >= 0 && l.y < scriptListCount(b);
-    return `<div class="row free${b.lv.plugin === 'fset' || scriptRow ? ' clickable' : ''}" data-y="${esc(l.y)}"${scriptRow ? ' role="button" tabindex="0" aria-pressed="false"' : ''}>${renderAnsi(l.message) || '&nbsp;'}</div>`;
+    const actionRow = scriptRow || (isChannelList(b) && !!channelListRow(l));
+    return `<div class="row free${b.lv.plugin === 'fset' || actionRow ? ' clickable' : ''}" data-y="${esc(l.y)}"${actionRow ? ' role="button" tabindex="0" aria-pressed="false"' : ''}>${renderAnsi(l.message, { links: !isChannelList(b) }) || '&nbsp;'}</div>`;
   }
   let html = '';
   // Read marker goes before the first visible line after the last-read one.
