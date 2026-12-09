@@ -706,9 +706,10 @@ dialog.sw-dlg{margin-top:12vh}
   #searchNext{order:6}
   #searchOnly{order:7;margin-left:4px}
   .wide-only{display:none}
-  .toasts{left:12px;right:12px;bottom:auto;top:max(12px,env(safe-area-inset-top))}
+  /* Bottom, above the composer, so the hamburger in the top bar stays tappable. */
+  .toasts{left:12px;right:12px;top:auto;bottom:calc(84px + env(safe-area-inset-bottom))}
   .toast{max-width:none}
-  .banner{top:8px;width:max-content;max-width:calc(100vw - 24px);white-space:normal}
+  .banner{top:auto;bottom:52px;width:max-content;max-width:calc(100vw - 24px);white-space:normal}
   .up-meta{display:none}
   .up-name{max-width:none;flex:1}
   .up-bar{flex:0 0 64px}
