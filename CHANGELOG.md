@@ -4,6 +4,20 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
+## 1.2.8 — 2026-12-09
+
+### Added
+- Browse the channels on each IRC network from a channel browser, with refresh,
+  sort by name or user count, and a filter you can reset.
+
+### Fixed
+- Show toasts and the reconnecting banner at the bottom on phones, so they stop
+  covering the menu button.
+- Keep buffer notify settings in sync with WeeChat.
+- Show the WeeChat version below the application name in the sidebar.
+- Keep sidebar clicks working while buffers update live.
+- Tighten the composer spacing and keep IRC art intact.
+
 ## 1.2.7 — 2026-12-04
 
 ### Fixed
