@@ -4,6 +4,13 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
+## 1.2.9 — 2026-12-10
+
+### Fixed
+- Show toasts just below the top bar on phones instead of at the bottom, where
+  they covered new messages. The menu button stays reachable, and the
+  reconnecting banner keeps the top slot with toasts stacked under it.
+
 ## 1.2.8 — 2026-12-09
 
 ### Added
