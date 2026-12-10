@@ -706,10 +706,12 @@ dialog.sw-dlg{margin-top:12vh}
   #searchNext{order:6}
   #searchOnly{order:7;margin-left:4px}
   .wide-only{display:none}
-  /* Bottom, above the composer, so the hamburger in the top bar stays tappable. */
-  .toasts{left:12px;right:12px;top:auto;bottom:calc(84px + env(safe-area-inset-bottom))}
+  /* Just below the top bar, so the hamburger stays tappable and new messages stay visible. */
+  .toasts{left:12px;right:12px;bottom:auto;top:calc(54px + env(safe-area-inset-top) + 8px)}
   .toast{max-width:none}
-  .banner{top:auto;bottom:52px;width:max-content;max-width:calc(100vw - 24px);white-space:normal}
+  /* Leave room for the reconnect banner, which sits in the same spot. */
+  body:has(#banner:not([hidden])) .toasts{top:calc(54px + env(safe-area-inset-top) + 66px)}
+  .banner{top:8px;width:max-content;max-width:calc(100vw - 24px);white-space:normal}
   .up-meta{display:none}
   .up-name{max-width:none;flex:1}
   .up-bar{flex:0 0 64px}
@@ -748,6 +750,8 @@ dialog.sw-dlg{margin-top:12vh}
 }
 @media (pointer:coarse) and (max-height:500px){
   .topbar{min-height:46px;padding-top:max(4px,env(safe-area-inset-top));padding-bottom:4px}
+  .toasts{top:calc(46px + env(safe-area-inset-top) + 8px)}
+  body:has(#banner:not([hidden])) .toasts{top:calc(46px + env(safe-area-inset-top) + 66px)}
   .tb-topic{display:none}
   .nl-head{min-height:46px}
 }
