@@ -198,10 +198,12 @@ function openPopover(anchor, html) {
   overlayOpened();
   if (isPhone()) { p.classList.add('sheet'); return p; }   // bottom sheet, positioned by CSS
   const r = anchor.getBoundingClientRect();
-  const pr = p.getBoundingClientRect();
+  // offsetWidth ignores the opening animation's scale(.97), which made wide
+  // popovers overshoot the right edge.
+  const pw = p.offsetWidth, ph = p.offsetHeight;
   let left = r.left, top = r.bottom + 6;
-  if (left + pr.width > innerWidth - 8) left = innerWidth - pr.width - 8;
-  if (top + pr.height > innerHeight - 8) top = Math.max(8, r.top - pr.height - 6);
+  if (left + pw > innerWidth - 8) left = innerWidth - pw - 8;
+  if (top + ph > innerHeight - 8) top = Math.max(8, r.top - ph - 6);
   p.style.left = Math.max(8, left) + 'px';
   p.style.top = top + 'px';
   popEl = p;

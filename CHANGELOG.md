@@ -11,7 +11,8 @@ Older entries are grouped by date. macOS release builds use the same version.
   with a menu to start or end a session, verify the person and trust their
   fingerprint. It needs WeeChat's native `otr` plugin and its `otr` bar item on
   a bar. Without the item Weave shows "OTR status unknown" and says what to
-  add. The README has the details.
+  add. On a relay with no `otr` command, such as stable WeeChat 4.10, the lock
+  stays hidden. The README has the details.
 
 ## 1.2.9 — 2026-12-10
 

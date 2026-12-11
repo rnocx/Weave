@@ -1025,6 +1025,7 @@ function onConnected() {
   resetNickStyle();
   S.smartFilterTimer = setInterval(refreshFilterState, 15000);
   S.cmdNames = null;   // the relay's command list (palette), fetched again on first use
+  S.otrPlugin = null; S.otrProbing = false;   // whether the relay's WeeChat has the otr plugin
   const cfg = S.cfg;
   const saved = { host: cfg.host, port: cfg.port, tls: cfg.tls, path: cfg.path, auth: cfg.auth, totpEnabled: !!cfg.totpEnabled, remember: cfg.remember, auto: cfg.totpEnabled ? false : cfg.auto };
   if (!nativeSecrets) { if (cfg.remember) saved.password = cfg.password; }
@@ -3109,10 +3110,12 @@ function openPopover(anchor, html) {
   overlayOpened();
   if (isPhone()) { p.classList.add('sheet'); return p; }   // bottom sheet, positioned by CSS
   const r = anchor.getBoundingClientRect();
-  const pr = p.getBoundingClientRect();
+  // offsetWidth ignores the opening animation's scale(.97), which made wide
+  // popovers overshoot the right edge.
+  const pw = p.offsetWidth, ph = p.offsetHeight;
   let left = r.left, top = r.bottom + 6;
-  if (left + pr.width > innerWidth - 8) left = innerWidth - pr.width - 8;
-  if (top + pr.height > innerHeight - 8) top = Math.max(8, r.top - pr.height - 6);
+  if (left + pw > innerWidth - 8) left = innerWidth - pw - 8;
+  if (top + ph > innerHeight - 8) top = Math.max(8, r.top - ph - 6);
   p.style.left = Math.max(8, left) + 'px';
   p.style.top = top + 'px';
   popEl = p;
@@ -3548,10 +3551,24 @@ function otrBadgeHtml(b) {
   return `<span class="b-otr ${level}" title="${OTR_LEVELS[level].label}">${ico(OTR_LEVELS[level].icon)}</span>`;
 }
 
+// Stable WeeChat has no otr plugin yet. Ask the relay for its command list once
+// per connection so the "unknown" state only appears where /otr exists. A chat
+// that already reports otr_* variables proves the plugin is there.
+function probeOtrPlugin(b) {
+  if (S.otrPlugin != null || S.otrProbing || !S.connected) return;
+  S.otrProbing = true;
+  const ws = S.ws;
+  request('POST', '/api/completion', { buffer_name: b.name, command: '/', position: 1 })
+    .then(r => { if (ws === S.ws) S.otrPlugin = (r.body?.list || []).some(c => c.replace(/^\//, '') === 'otr'); })
+    .catch(() => { if (ws === S.ws) S.otrPlugin = false; })
+    .finally(() => { if (ws === S.ws) { S.otrProbing = false; renderOtrControl(); } });
+}
+
 function renderOtrControl() {
   const btn = $('#btnOtr'), b = activeBuf(), level = otrLevel(b);
-  btn.hidden = !level;
-  if (!level) return;
+  if (level === 'unknown' && S.otrPlugin == null) probeOtrPlugin(b);
+  btn.hidden = !level || (level === 'unknown' && S.otrPlugin !== true);
+  if (btn.hidden) return;
   const { icon, label } = OTR_LEVELS[level];
   btn.className = `pill-btn otr-btn ${level}`;
   btn.innerHTML = ico(icon, 'i-sm') + `<span class="otr-label">${label}</span>`;

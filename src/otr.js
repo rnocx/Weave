@@ -25,10 +25,24 @@ function otrBadgeHtml(b) {
   return `<span class="b-otr ${level}" title="${OTR_LEVELS[level].label}">${ico(OTR_LEVELS[level].icon)}</span>`;
 }
 
+// Stable WeeChat has no otr plugin yet. Ask the relay for its command list once
+// per connection so the "unknown" state only appears where /otr exists. A chat
+// that already reports otr_* variables proves the plugin is there.
+function probeOtrPlugin(b) {
+  if (S.otrPlugin != null || S.otrProbing || !S.connected) return;
+  S.otrProbing = true;
+  const ws = S.ws;
+  request('POST', '/api/completion', { buffer_name: b.name, command: '/', position: 1 })
+    .then(r => { if (ws === S.ws) S.otrPlugin = (r.body?.list || []).some(c => c.replace(/^\//, '') === 'otr'); })
+    .catch(() => { if (ws === S.ws) S.otrPlugin = false; })
+    .finally(() => { if (ws === S.ws) { S.otrProbing = false; renderOtrControl(); } });
+}
+
 function renderOtrControl() {
   const btn = $('#btnOtr'), b = activeBuf(), level = otrLevel(b);
-  btn.hidden = !level;
-  if (!level) return;
+  if (level === 'unknown' && S.otrPlugin == null) probeOtrPlugin(b);
+  btn.hidden = !level || (level === 'unknown' && S.otrPlugin !== true);
+  if (btn.hidden) return;
   const { icon, label } = OTR_LEVELS[level];
   btn.className = `pill-btn otr-btn ${level}`;
   btn.innerHTML = ico(icon, 'i-sm') + `<span class="otr-label">${label}</span>`;

@@ -493,6 +493,7 @@ function onConnected() {
   resetNickStyle();
   S.smartFilterTimer = setInterval(refreshFilterState, 15000);
   S.cmdNames = null;   // the relay's command list (palette), fetched again on first use
+  S.otrPlugin = null; S.otrProbing = false;   // whether the relay's WeeChat has the otr plugin
   const cfg = S.cfg;
   const saved = { host: cfg.host, port: cfg.port, tls: cfg.tls, path: cfg.path, auth: cfg.auth, totpEnabled: !!cfg.totpEnabled, remember: cfg.remember, auto: cfg.totpEnabled ? false : cfg.auto };
   if (!nativeSecrets) { if (cfg.remember) saved.password = cfg.password; }

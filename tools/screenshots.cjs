@@ -157,6 +157,31 @@ async function main() {
       renderSidebar(); renderHeader(); renderMessages(); renderNicklist(); renderComposer();
     });
     await capture('scripts');
+    await page.evaluate(() => {
+      // OTR chats: one encrypted but unverified (open, with its menu), one verified.
+      const sys = (id, text) => ({ id, date: `2026-11-26T15:5${id}:00+01:00`, prefix: '=otr=', message: text, displayed: true, tags: [] });
+      const msg = (id, nick, text, self) => ({ id, date: `2026-11-26T15:5${id}:00+01:00`, prefix: nick, message: text,
+        displayed: true, tags: ['irc_privmsg', `nick_${nick}`, ...(self ? ['self_msg'] : [])] });
+      const chloe = S.buffers.get('6');
+      chloe.title = '';
+      chloe.lv = { ...chloe.lv, otr_encrypted: 'true', otr_authenticated: 'false' };
+      chloe.lines = [
+        sys(1, 'Unauthenticated OTR session started.'),
+        sys(2, 'Verify this peer with a shared secret, see /help otr.'),
+        msg(3, 'chloe', 'Did you get the router config sorted?'),
+        msg(4, 'sam', 'Yep, pushing it now.', true),
+        msg(5, 'chloe', 'Send me the key over here, not in the channel.'),
+      ];
+      const dmitri = makeBuffer({ id: 'screenshot-dmitri', number: 11, name: 'irc.libera.dmitri', short_name: 'dmitri',
+        type: 'formatted', local_variables: { plugin: 'irc', server: 'libera', type: 'private', nick: 'sam',
+          otr_encrypted: 'true', otr_authenticated: 'true' } });
+      Object.assign(dmitri, { lazy: false, nicksLoaded: true });
+      S.buffers.set(dmitri.id, dmitri);
+      S.active = '6';
+      renderSidebar(); renderHeader(); renderMessages(); renderNicklist(); renderComposer();
+    });
+    await page.locator('#btnOtr').click();
+    await capture('otr');
     if (errors.length) throw new Error(errors.join('\n'));
   } finally {
     if (browser) await browser.close();

@@ -23,7 +23,11 @@ const { chromium } = require('playwright');
       S.buffers.set('2', makeBuffer(priv));
       for (const b of S.buffers.values()) b.lazy = false;
       S.active = '2'; S.connected = true; S.ws = {};
-      request = async (method, url, body) => { otrTest.sent.push(body?.command); return {}; };
+      otrTest.commands = ['/join', '/otr', '/query'];
+      request = async (method, url, body) => {
+        if (url === '/api/completion') return { body: { list: otrTest.commands } };
+        otrTest.sent.push(body?.command); return {};
+      };
       showScreen('chat'); renderSidebar(); renderHeader(); renderComposer();
     });
     const setVars = vars => page.evaluate(vars => {
@@ -32,6 +36,7 @@ const { chromium } = require('playwright');
     }, vars);
     const label = () => page.locator('#btnOtr').innerText();
 
+    await page.waitForSelector('#btnOtr:not([hidden])');
     assert.equal(await label(), 'OTR status unknown', 'no otr_* variables: do not claim either way');
     assert.equal(await page.locator('#input').getAttribute('placeholder'), 'Message chloe', 'no encrypted hint when unknown');
     await setVars({ otr_encrypted: 'false', otr_authenticated: 'false' });
@@ -78,6 +83,14 @@ const { chromium } = require('playwright');
     await page.locator('#btnOtr').click();
     await page.locator('.pop-i[data-act="finish"]').click();
     assert.equal(await page.evaluate(() => otrTest.sent.at(-1)), '/otr finish');
+
+    // A relay without the plugin (stable WeeChat): no control until a chat reports otr_* variables.
+    await setVars({});
+    await page.evaluate(() => { otrTest.commands = ['/join', '/query']; S.otrPlugin = null; S.otrProbing = false; renderHeader(); });
+    await page.waitForFunction(() => S.otrPlugin === false);
+    assert.equal(await page.locator('#btnOtr').isHidden(), true, 'hidden when the relay has no /otr command');
+    await setVars({ otr_encrypted: 'true', otr_authenticated: 'false' });
+    assert.equal(await label(), 'Encrypted · not verified', 'otr_* variables show the control without the probe');
 
     await page.evaluate(() => { S.active = '1'; renderHeader(); });
     assert.equal(await page.locator('#btnOtr').isHidden(), true, 'channels have no OTR control');

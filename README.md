@@ -36,6 +36,11 @@ the macOS build checks and tests against the latest stable WeeChat and `main`.
   <p><img src="docs/screenshots/scripts.png" alt="WeeChat script buffer with clickable rows and controls for loading, autoload, holds, installation, removal, and catalogue refresh"></p>
 </details>
 
+<details>
+  <summary>OTR status and menu</summary>
+  <p><img src="docs/screenshots/otr.png" alt="Private chat with an amber lock in the header, the OTR menu open, and lock icons next to encrypted chats in the sidebar"></p>
+</details>
+
 <p align="center">
   <img src="docs/screenshots/phone.png" width="260" alt="Phone layout: stacked messages and the message box">
   &nbsp;&nbsp;
@@ -143,7 +148,9 @@ the macOS build checks and tests against the latest stable WeeChat and `main`.
   secret, trust their fingerprint (it asks for a second click), and print
   `/otr status` in the chat. WeeChat keeps the keys and does the encryption.
   Weave only sends `/otr` commands and reads the state. OTR covers private chats
-  only, so channels get no lock. Tested with WeeChat 5.0.0-dev.
+  only, so channels get no lock. The native `otr` plugin is only in WeeChat's
+  development branch (5.0.0-dev) and not in stable 4.10.5. On a relay without
+  it, Weave hides the lock.
   **The `otr` item must be on a WeeChat bar.** The plugin only keeps a chat's
   state up to date while that item is shown, and the default status bar includes
   it. If you customized `weechat.bar.status.items` and left it out, add it, for
