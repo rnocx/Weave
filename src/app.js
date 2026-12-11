@@ -106,6 +106,7 @@ function init() {
   initConnectionDetails();
   initRecentUploads();
   initIrcTools();
+  initOtr();
   hydrateIcons();
   applySettings({ rerender: false });
   saveHistory();

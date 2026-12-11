@@ -4,6 +4,15 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
+## Unreleased
+
+### Added
+- Show the OTR state of private chats with a lock in the header and sidebar,
+  with a menu to start or end a session, verify the person and trust their
+  fingerprint. It needs WeeChat's native `otr` plugin and its `otr` bar item on
+  a bar. Without the item Weave shows "OTR status unknown" and says what to
+  add. The README has the details.
+
 ## 1.2.9 — 2026-12-10
 
 ### Fixed

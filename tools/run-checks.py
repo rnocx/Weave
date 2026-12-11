@@ -8,7 +8,7 @@ root = Path(__file__).resolve().parent.parent
 commands = [[sys.executable, 'tools/build-web.py', '--check'], [sys.executable, 'tools/test-build-web.py'], [sys.executable, 'tools/test-macos-version.py'], ['node', '--check', 'weave.js'],
             ['sh', 'deploy/build-public.sh', 'https://github.com/rnocx/Weave']]
 for name in ['native-version', 'recent-uploads', 'download-config', 'chat-conveniences', 'connection-details', 'irc-tools', 'irc-art', 'appearance', 'message-columns', 'message-filters', 'history-scroll', 'relay-compatibility', 'network-permissions',
-             'sidebar-order', 'sidebar-clicks', 'script-controls', 'channel-list', 'app-updates', 'nick-presence', 'notify-levels']:
+             'sidebar-order', 'sidebar-clicks', 'script-controls', 'channel-list', 'app-updates', 'nick-presence', 'notify-levels', 'otr']:
     commands.append(['node', 'tools/test-' + name + '.cjs'])
 for command in commands:
     subprocess.run(command, cwd=root, check=True)

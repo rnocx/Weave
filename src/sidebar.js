@@ -258,7 +258,7 @@ function renderSidebar() {
       const leaveLabel = b.lv.type === 'channel' ? 'Leave channel' : 'Close';
       const srv = g.key === 'pinned' && b.lv.server ? `<span class="b-srv">${esc(b.lv.server)}</span>` : '';
       html += `<div class="buf-row${confirming ? ' confirming' : ''}" data-group="${esc(g.key)}"><button class="${cls}" type="button" data-id="${esc(b.id)}" title="${esc(b.name)}"${draggable ? ' draggable="true"' : ''}>` +
-        `<span class="b-ico">${bufIcon(b)}</span><span class="b-name">${esc(bufLabel(b))}</span>${srv}${lvl != null && lvl !== 'all' ? `<span class="b-muted" title="${NOTIFY_LEVELS[lvl]}">${ico(lvl === 'none' ? 'bellOff' : 'at')}</span>` : ''}${badgeHtml(b)}</button>` +
+        `<span class="b-ico">${bufIcon(b)}</span><span class="b-name">${esc(bufLabel(b))}</span>${srv}${otrBadgeHtml(b)}${lvl != null && lvl !== 'all' ? `<span class="b-muted" title="${NOTIFY_LEVELS[lvl]}">${ico(lvl === 'none' ? 'bellOff' : 'at')}</span>` : ''}${badgeHtml(b)}</button>` +
         (closable ? `<button class="b-close" type="button" data-close="${esc(b.id)}" title="${confirming ? 'Tap again to confirm' : leaveLabel}" aria-label="${leaveLabel} ${esc(bufLabel(b))}">` +
           (confirming ? `<span>${b.lv.type === 'channel' ? 'Leave?' : 'Close?'}</span>` : ico('x')) + `</button>` : '') +
         `</div>`;
@@ -285,6 +285,7 @@ function activeBuf() { return S.buffers.get(S.active); }
 
 function renderHeader() {
   renderOperatorControl();
+  renderOtrControl();
   const b = activeBuf();
   const t = $('#tbTitle'), topic = $('#tbTopic');
   if (!b) { t.innerHTML = ''; topic.innerHTML = ''; return; }
@@ -321,7 +322,7 @@ function renderComposer() {
   const lv = b?.lv || {};
   $('#input').placeholder = !b ? 'Message' :
     lv.type === 'channel' ? `Message #${bufLabel(b)}` :
-    lv.type === 'private' ? `Message ${b.short_name}` :
+    lv.type === 'private' ? `Message ${b.short_name}${['encrypted', 'verified'].includes(otrLevel(b)) ? ' (encrypted)' : ''}` :
     lv.plugin === 'fset' ? 'Filter options (e.g. relay.* or c:weechat.color.*), or type a command' :
     isScriptBuffer(b) ? 'Filter scripts (words, tags, language), or type a command' :
     isChannelList(b) ? 'Filter channels (n:name, t:topic, u:100), or type a command' :

@@ -135,6 +135,21 @@ the macOS build checks and tests against the latest stable WeeChat and `main`.
   WeeChat 5.0.0 (currently a development build) with relay typing support,
   and an IRC server that supports typing notifications. The relay API version
   alone does not indicate support. One switch in Settings turns it off
+- **OTR status for private chats:** a lock in the header shows whether
+  WeeChat's native `otr` plugin has an encrypted session with that person. Grey
+  means plain text, amber means encrypted but unverified, green means verified,
+  and encrypted chats get a small lock in the sidebar too. The lock opens a menu
+  to start or end a session, verify the person with a question and a shared
+  secret, trust their fingerprint (it asks for a second click), and print
+  `/otr status` in the chat. WeeChat keeps the keys and does the encryption.
+  Weave only sends `/otr` commands and reads the state. OTR covers private chats
+  only, so channels get no lock. Tested with WeeChat 5.0.0-dev.
+  **The `otr` item must be on a WeeChat bar.** The plugin only keeps a chat's
+  state up to date while that item is shown, and the default status bar includes
+  it. If you customized `weechat.bar.status.items` and left it out, add it, for
+  example `/set weechat.bar.status.items "buffer_name+(buffer_modes)+[buffer_nicklist_count],[otr],[typing]"`
+  (keep your own items and add `[otr]`), then close and reopen the chat. Without
+  the item Weave shows "OTR status unknown" in the header rather than guess.
 - Desktop notifications for highlights and private messages; unread count in
   the page title and favicon. Notifications can be dismissed (× on in-app
   ones) and are cleared when you open their buffer

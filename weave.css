@@ -192,6 +192,18 @@ kbd{font:600 10.5px/1 var(--font-ui);padding:3px 5px;border-radius:5px;border:1p
   background:transparent;color:var(--text-2);font-size:12.5px;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums}
 .pill-btn:hover{background:var(--bg-hover);color:var(--text)}
 .pill-btn.on{background:var(--accent-soft);border-color:transparent;color:var(--accent-strong)}
+.otr-btn.plain,.otr-btn.unknown{color:var(--muted)}
+.otr-fix{white-space:normal;line-height:1.45;padding:6px 10px 8px}
+.otr-fix code{font-family:var(--font-mono);font-size:11.5px}
+.otr-btn.encrypted{color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
+.otr-btn.verified{color:var(--success);background:color-mix(in srgb,var(--success) 12%,transparent);border-color:color-mix(in srgb,var(--success) 40%,transparent)}
+.b-otr{flex:none;display:grid;place-items:center}
+.b-otr .i{width:13px;height:13px}
+.b-otr.encrypted,.otr-ico.encrypted{color:var(--warn)}
+.b-otr.verified,.otr-ico.verified{color:var(--success)}
+.pop:has(.pop-cmd){width:340px;max-width:calc(100vw - 16px)}
+.pop-cmd{margin-left:auto;padding-left:14px;font-family:var(--font-mono);font-size:11.5px;color:var(--muted)}
+.pop-i.confirm .pop-cmd{display:none}
 .spinner{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 
@@ -688,6 +700,8 @@ dialog.sw-dlg{margin-top:12vh}
   .only-mobile{display:inline-grid}
   .topbar{padding-left:6px;padding-right:8px;gap:6px;min-height:54px}
   .tb-title .chip{display:none}
+  .otr-label{display:none}
+  .otr-btn{padding:0 9px}
   .composer-wrap{padding:0 8px 8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
   @media (display-mode:standalone){
     /* Keep a small gesture margin without lifting the whole composer by 34px. */

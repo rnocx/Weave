@@ -16,6 +16,7 @@ use the same bundle; deployment and native builds regenerate it automatically.
 | `tool-buffers.js` | Script and fset buffer controls |
 | `members.js` | Member lists, sizing and buffer/member menus |
 | `irc-tools.js` | Own IRC operator status, UnrealIRCd moderation and local WHOIS results |
+| `otr.js` | OTR lock, menu and verification dialog for private IRC chats |
 | `composer.js` | Sending, typing notifications, completion and input history |
 | `uploads.js` | Upload services, file handling and attachment menus |
 | `commands.js` | Quick switcher and command palette |

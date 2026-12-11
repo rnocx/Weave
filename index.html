@@ -119,6 +119,7 @@
       </div>
       <div class="tb-actions">
         <button class="icon-btn" id="btnModeration" type="button" title="IRC operator moderation (UnrealIRCd)" aria-label="IRC operator moderation" hidden><svg class="i" data-i="ban"></svg></button>
+        <button class="pill-btn otr-btn" id="btnOtr" type="button" aria-haspopup="menu" hidden></button>
         <button class="icon-btn" id="btnSearch" type="button" title="Search this buffer (Ctrl+F)"><svg class="i" data-i="search"></svg></button>
         <button class="icon-btn" id="btnFilter" type="button" title="Toggle all WeeChat filters in this buffer"></button>
         <button class="pill-btn" id="btnMembers" type="button" title="Members"><svg class="i i-sm" data-i="users"></svg><span id="memberCount"></span></button>
@@ -243,6 +244,20 @@
       <pre id="modPreview" class="moderation-preview" hidden></pre>
       <div id="modError" class="alert" role="alert" hidden></div>
       <button type="submit" id="modSubmit" class="btn primary">Review command</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="otrDlg" aria-labelledby="otrTitle">
+  <form class="dlg" id="otrForm">
+    <div class="dlg-h"><h2 id="otrTitle">Verify contact</h2><button class="icon-btn" type="button" data-close title="Close"><svg class="i" data-i="x"></svg></button></div>
+    <div class="dlg-b">
+      <p class="hint" id="otrNote"></p>
+      <label class="field" id="otrQuestionField"><span>Question (optional)</span><input id="otrQuestion" autocomplete="off" spellcheck="false" placeholder="Where did we meet?"></label>
+      <label class="field"><span>Shared secret</span><input id="otrSecret" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+      <p class="hint" id="otrWire"></p>
+      <div id="otrError" class="alert" role="alert" hidden></div>
+      <button type="submit" id="otrSubmit" class="btn primary">Send request</button>
     </div>
   </form>
 </dialog>

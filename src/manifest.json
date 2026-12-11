@@ -8,6 +8,7 @@
   "channel-list.js",
   "members.js",
   "irc-tools.js",
+  "otr.js",
   "composer.js",
   "uploads.js",
   "commands.js",
