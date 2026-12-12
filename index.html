@@ -362,6 +362,12 @@
           <div class="seg" data-setting="uploadAction"><button data-v="insert">Insert link</button><button data-v="send">Send link</button></div></div>
         <div class="set-row col"><div class="lbl"><b>Recent uploads</b><small id="recentHint">Expired uploads are removed automatically. Removing an entry here keeps the hosted file.</small></div><div id="recentUploads" class="recent-ups" tabindex="-1" aria-label="Recent uploads"></div><div id="recentUploadNotice" class="recent-upload-notice" role="status" hidden><span id="recentUploadNoticeText"></span><button class="btn sm" id="recentUploadUndo" type="button">Undo</button></div></div>
       </div>
+      <div class="set-sec" id="setCustom"><h3>Customization</h3>
+        <div class="set-row"><div class="lbl"><b>Custom CSS</b><small>Your own styles for the page and the standalone app. Saved in this browser and applied on every visit. If a rule makes Weave unusable, open the page with <code>?nocss</code> at the end of the address.</small></div>
+          <label class="switch"><input type="checkbox" data-setting="customCssOn" aria-label="Use custom CSS"><span class="sw"></span></label></div>
+        <div class="set-row col"><textarea class="set-input css-edit" id="customCssText" rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Custom CSS" placeholder=":root { --accent: #e0457b; }&#10;.msgs .row { font-size: 15px; }"></textarea>
+          <div class="css-actions"><span class="css-count" id="customCssCount"></span><button class="btn sm" id="btnCssClear" type="button">Clear</button></div></div>
+      </div>
       <div class="set-sec kbd-sec"><h3>Keyboard</h3>
         <div class="kbd-grid">
           <span><kbd>Ctrl</kbd> <kbd>K</kbd></span><span>Jump to buffer</span>

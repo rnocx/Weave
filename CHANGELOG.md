@@ -7,6 +7,10 @@ Older entries are grouped by date. macOS release builds use the same version.
 ## Unreleased
 
 ### Added
+- Add a Customization section to Settings for your own CSS. It applies as you
+  type, is saved in the browser and can be switched off. Loading the page with
+  `?nocss` skips it if a rule locks you out. The new customization guide covers
+  writing your own colour theme.
 - Show the OTR state of private chats with a lock in the header and sidebar,
   with a menu to start or end a session, verify the person and trust their
   fingerprint. It needs WeeChat's native `otr` plugin and its `otr` bar item on

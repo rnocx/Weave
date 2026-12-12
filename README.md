@@ -140,6 +140,13 @@ the macOS build checks and tests against the latest stable WeeChat and `main`.
   WeeChat 5.0.0 (currently a development build) with relay typing support,
   and an IRC server that supports typing notifications. The relay API version
   alone does not indicate support. One switch in Settings turns it off
+- **Custom CSS:** Settings → Customization takes your own styles for the page and
+  the standalone app, previewed as you type and kept in this browser's storage,
+  so they come back on your next visit. A switch turns them off without losing
+  the text. If a rule makes Weave unusable, add `?nocss` to the address to load
+  the page without them, then fix or clear the CSS in Settings. See
+  [customization](docs/customization.md) for examples and how to write your own
+  colour theme.
 - **OTR status for private chats:** a lock in the header shows whether
   WeeChat's native `otr` plugin has an encrypted session with that person. Grey
   means plain text, amber means encrypted but unverified, green means verified,

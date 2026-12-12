@@ -185,7 +185,7 @@ const DEFAULTS = {
   theme: 'system', darkTheme: 'weave', lightTheme: 'weave', accent: 'auto', font: 'sans', fontSize: '14', density: 'comfortable', clock: '24',
   groupMessages: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
   notify: false, notificationSound: false, unreadOnly: false, warnDuplicateLinks: true, terminalKeys: false, typing: true, syncRead: true, syncCurrent: false, saveHistory: true,
-  privatebinUrl: 'https://0bin.ch/',
+  privatebinUrl: 'https://0bin.ch/', customCss: '', customCssOn: true,
   uploadBackend: PUBLIC ? 'off' : CONFIG.uploadBackend, litterboxTime: '24h', tmpfilesTime: '1h',
   uploadUrl: PUBLIC ? '' : CONFIG.uploadUrl, uploadTime: CONFIG.uploadTime, uploadPassword: '', uploadOneTime: false, uploadAction: 'insert',
 };
@@ -221,7 +221,17 @@ function fitAnsiPalette(root) {
   }
 }
 
+// User stylesheet from Settings → Custom CSS. It loads last so it wins ties.
+// Open the page with ?nocss to skip it when a rule makes the UI unusable.
+const CUSTOM_CSS_MAX = 50000;
+function applyCustomCss() {
+  let el = document.getElementById('customCss');
+  if (!el) { el = document.createElement('style'); el.id = 'customCss'; document.head.appendChild(el); }
+  const skip = /[?&]nocss\b/.test(location.search);
+  el.textContent = settings.customCssOn && !skip ? String(settings.customCss || '').slice(0, CUSTOM_CSS_MAX) : '';
+}
 function applySettings({ rerender = true } = {}) {
+  applyCustomCss();
   // Note the message at the top before any setting changes the layout.
   const anchor = rerender && S.active ? captureScrollAnchor() : null;
   const root = document.documentElement;

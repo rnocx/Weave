@@ -28,6 +28,10 @@ function syncSettingsUI() {
     fontSize.setAttribute('aria-valuetext', settings.fontSize + ' pixels');
     $('#fontSizeValue').value = settings.fontSize + ' px';
   }
+  const css = $('#customCssText');
+  if (css && document.activeElement !== css) css.value = settings.customCss || '';
+  const cnt = $('#customCssCount');
+  if (cnt) cnt.textContent = `${(settings.customCss || '').length.toLocaleString()} / ${CUSTOM_CSS_MAX.toLocaleString()} characters`;
   $('#upJirafeau').hidden = settings.uploadBackend !== 'jirafeau';
   $('#upLitterbox').hidden = settings.uploadBackend !== 'litterbox';
   $('#upTmpfiles').hidden = settings.uploadBackend !== 'tmpfiles';

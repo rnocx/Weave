@@ -607,14 +607,19 @@ function init() {
   sd.addEventListener('change', e => {
     const el = e.target;
     if (!el.dataset.setting) return;
-    if (el.type === 'range') return; // Range controls preview and save on input.
+    if (el.type === 'range' || el.id === 'customCssText') return; // Range controls preview and save on input.
     if (el.type === 'checkbox') setSetting(el.dataset.setting, el.checked);
     else setSetting(el.dataset.setting, el.value.trim());
   });
   sd.addEventListener('input', e => {
     const el = e.target;
     if (el.type === 'range' && el.dataset.setting === 'fontSize') setSetting('fontSize', el.value);
+    if (el.id === 'customCssText') {   // preview as you type, without re-rendering the chat
+      settings.customCss = el.value.slice(0, CUSTOM_CSS_MAX);
+      saveSettings(); applyCustomCss(); syncSettingsUI();
+    }
   });
+  $('#btnCssClear').addEventListener('click', () => { $('#customCssText').value = ''; settings.customCss = ''; saveSettings(); applyCustomCss(); syncSettingsUI(); });
   $('#btnUpTest').addEventListener('click', testUploadServer);
 
   // Global keys
