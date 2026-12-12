@@ -4,6 +4,19 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
+## Unreleased
+
+### Fixed
+- Keep ASCII art together. Weave used to judge each line alone, so plain, blank
+  and box-drawing lines inside a drawing came out as ordinary chat rows with
+  gaps. It now treats a burst of lines from one nick, no more than 3 seconds
+  apart, as one piece of art when any line has block, box-drawing or braille
+  characters, or when three or more lines are mostly symbols. A sentence before
+  or after the art stays a normal message.
+- Draw art made of letters coloured like their own background, such as the pieces
+  the scroll bot plays, as colour blocks. Weave used to show it as chat text and
+  its contrast correction made the hidden letters visible.
+
 ## 1.3.0 — 2026-12-12
 
 ### Added

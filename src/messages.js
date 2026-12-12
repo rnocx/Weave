@@ -41,7 +41,46 @@ function classify(l) {
 }
 const EV_ICON = { join: 'arrowR', part: 'arrowL', misc: 'dot' };
 
-function newCtx(b) { return { buf: b, day: null, nick: null, date: 0, marker: false, markerDone: false }; }
+function newCtx(b) { return { buf: b, day: null, nick: null, date: 0, marker: false, markerDone: false, art: new Set() }; }
+
+// ASCII art arrives as a burst of lines from one sender. Judging each line on
+// its own misses the plain, blank and box-drawing lines in between, which then
+// render as ordinary chat rows with gaps. So decide per run: consecutive
+// messages from one nick, no more than ART_GAP_MS apart.
+const ART_GAP_MS = 3000;
+const ART_CHARS = /[\u2500-\u259f\u25a0-\u25ff\u2800-\u28ff]/;   // box drawing, blocks, shapes, braille
+const artStrong = l => isAnsiArt(l.message) || ART_CHARS.test(stripAnsi(l.message || ''));
+function artSymbolic(text) {
+  const t = text.replace(/\s/g, '');
+  return t.length <= 120 && t.replace(/[\p{L}\p{N}]/gu, '').length / t.length >= .4;
+}
+const artProse = text => (text.match(/\p{L}{3,}/gu) || []).length >= 3 && !/ {2,}/.test(text);
+function artRun(run, art) {
+  const texts = run.map(l => stripAnsi(l.message || ''));
+  if (run.some(artStrong)) {
+    let s = 0, e = run.length - 1;   // a sentence before or after the art stays a normal row
+    while (s < e && !artStrong(run[s]) && artProse(texts[s])) s++;
+    while (e > s && !artStrong(run[e]) && artProse(texts[e])) e--;
+    for (let i = s; i <= e; i++) art.add(run[i].id);
+    return;
+  }
+  const filled = texts.filter(t => t.trim());
+  if (run.length >= 3 && filled.length >= 3 && filled.filter(artSymbolic).length >= filled.length * .7) run.forEach(l => art.add(l.id));
+}
+// Ids of the lines that belong to ASCII art in `lines`.
+function artLines(lines) {
+  const art = new Set();
+  let run = [], nick = null, last = 0;
+  const flush = () => { if (run.length) artRun(run, art); run = []; };
+  for (const l of lines) {
+    const c = l.tags ? classify(l) : { kind: 'sys' };
+    const t = +parseDate(l.date);
+    if (c.kind !== 'msg' || !c.nick || c.nick !== nick || t - last > ART_GAP_MS) flush();
+    if (c.kind === 'msg' && c.nick) { run.push(l); nick = c.nick; last = t; } else nick = null;
+  }
+  flush();
+  return art;
+}
 
 let messageMeasure;
 function fitMessageColumns(b = activeBuf(), lines = b?.lines.slice(b.renderStart), growOnly = false) {
@@ -92,9 +131,10 @@ function lineHtml(ctx, l) {
   const ts = `<span class="ts" title="${esc(d.toLocaleString())}">${esc(fmtTime(d))}</span>`;
   let cls = 'row';
   if (l.highlight) cls += ' hl';
-  const art = isAnsiArt(l.message);
+  const art = ctx.art.has(l.id);
   if (art) cls += ' irc-art';
   let pf, tx = renderAnsi(l.message, { terminal: art, links: !art });
+  if (art && !stripAnsi(l.message || '')) tx = '&nbsp;';   // keep blank rows of art as tall as the rest
   if (c.kind === 'msg') {
     const cont = settings.groupMessages && !c.notice && ctx.nick && ctx.nick === c.nick && d - ctx.date < 5 * 60000;
     cls += cont ? ' cont' : ' first';
@@ -123,6 +163,7 @@ function renderMessages() {
   const b = activeBuf();
   if (!b) return renderEmpty();
   const ctx = newCtx(b);
+  if (b.type !== 'free') ctx.art = artLines(b.lines);
   box.classList.toggle('free-view', b.type === 'free');   // tool buffers scroll sideways (aligned columns)
   const lines = b.type === 'free' ? [...b.lines].sort((x, y) => x.y - y.y) : b.lines;
   const markerId = b.lastReadId;
@@ -211,6 +252,15 @@ function appendLine(l) {
   const isHit = !!(S.search?.q && lineMatches(l, S.search.q));
   if (isHit) S.search.hits.push(l.id);
   const anchor = captureScrollAnchor();
+  // A new line can turn the run before it into art: restyle those rows.
+  const tail = b.lines.slice(-60), art = artLines(tail);
+  for (const t of tail) {
+    const row = t !== l && art.has(t.id) !== S.ctx.art.has(t.id) && box.querySelector(`.row[data-id="${CSS.escape(String(t.id))}"]`);
+    if (!row) continue;
+    row.classList.toggle('irc-art', art.has(t.id));
+    $('.tx', row).innerHTML = art.has(t.id) ? (stripAnsi(t.message || '') ? renderAnsi(t.message, { terminal: true, links: false }) : '&nbsp;') : renderAnsi(t.message, { links: true });
+  }
+  for (const t of tail) art.has(t.id) ? S.ctx.art.add(t.id) : S.ctx.art.delete(t.id);
   box.insertAdjacentHTML('beforeend', lineHtml(S.ctx, l));
   if (fitMessageColumns(b, [l], true)) restoreScrollAnchor(anchor);
   if (isHit) { markRow(box.lastElementChild, S.search.q); updateSearchUI(); }

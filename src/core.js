@@ -317,7 +317,12 @@ function terminalColorCss(c) {
 function isAnsiArt(str) {
   const segments = ansiSegments(str || '');
   const text = segments.map(({ t }) => t).join('');
-  return /[\u2580-\u259f]/.test(text) || (segments.some(({ s }) => s.bg || s.r) && / {2,}/.test(text));
+  if (/[\u2580-\u259f]/.test(text) || (segments.some(({ s }) => s.bg || s.r) && / {2,}/.test(text))) return true;
+  // Letter art: each cell is a character coloured like its own background, so
+  // there are no block glyphs or spaces to spot. Mostly background-coloured
+  // text on a long line is art, and chat text with one highlighted word is not.
+  const covered = segments.reduce((n, { t, s }) => n + (s.bg || s.r ? t.length : 0), 0);
+  return text.length >= 24 && covered >= text.length * .6;
 }
 
 // Parse ANSI SGR sequences into [{t:text, s:style}] segments.
