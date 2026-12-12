@@ -4,14 +4,7 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
-## Unreleased
-
-### Changed
-- Open a network's options with right-click or long-press on its name. The
-  + and ⋯ buttons are gone, and Join a channel moved into that menu. The
-  unread count on a network now lines up with the counts on its channels.
-- Let the sidebar get as narrow as 140px, and size the message box buttons,
-  nick label and sidebar status bar from the text size and compact layout.
+## 1.3.0 — 2026-12-12
 
 ### Added
 - Add a Customization section to Settings for your own CSS. It applies as you
@@ -24,6 +17,13 @@ Older entries are grouped by date. macOS release builds use the same version.
   a bar. Without the item Weave shows "OTR status unknown" and says what to
   add. On a relay with no `otr` command, such as stable WeeChat 4.10, the lock
   stays hidden. The README has the details.
+
+### Changed
+- Open a network's options with right-click or long-press on its name. The
+  + and ⋯ buttons are gone, and Join a channel moved into that menu. The
+  unread count on a network now lines up with the counts on its channels.
+- Let the sidebar get as narrow as 140px, and size the message box buttons,
+  nick label and sidebar status bar from the text size and compact layout.
 
 ## 1.2.9 — 2026-12-10
 
