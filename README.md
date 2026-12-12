@@ -67,9 +67,9 @@ the macOS build checks and tests against the latest stable WeeChat and `main`.
   step through them, "Only matches" filter, and "Search older" to pull more
   history from the relay
 - Pin buffers to the top and reorder networks and their channels in the sidebar.
-  On desktop, drag network headings or channel rows. On phones, use the network's
-  ⋯ menu, or long-press a channel for Move up / Move down. Network headings also
-  support right-click and long-press. Order is kept on this device; WeeChat's
+  On desktop, drag network headings or channel rows. On phones, long-press a
+  network or a channel for Move up / Move down. The network menu (right-click
+  or long-press its name) also has Join a channel and Browse channels. Order is kept on this device; WeeChat's
   buffer numbers don't change. Network menus can reset network or channel order.
 - "Mark all as read" (<kbd>Shift</kbd>+<kbd>Esc</kbd>), synced to WeeChat's hotlist
 - Clean message view: day separators, an unread marker, grouping of consecutive

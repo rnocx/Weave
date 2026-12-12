@@ -55,7 +55,7 @@ async function check(browser, phone) {
       short_name: server, type: 'formatted', notify: 'all', local_variables: { plugin: 'irc', type: 'server', server }, lines: [] })));
   });
   if (phone) await page.evaluate(() => openDrawer('#sidebar'));
-  await page.locator('[data-network-menu="irc:alpha"]').click();
+  await page.locator('.grp-name[data-network="irc:alpha"]').dispatchEvent('contextmenu');
   await page.locator('[data-act="channels"]').click();
   await page.waitForFunction(() => S.active === 'list-alpha');
   assert.equal(await page.locator('#channelListBar').isVisible(), true);

@@ -307,10 +307,7 @@ details.adv .adv-body{display:flex;flex-direction:column;gap:12px;margin-top:12p
 .grp-name:hover{color:var(--text)}
 .grp-name.active{color:var(--accent-strong)}
 .grp-name.unread{color:var(--text)}
-.grp-add{opacity:0;width:24px;height:24px}
-.grp-menu{opacity:0;width:24px;height:24px}
-.grp:hover .grp-menu,.grp-menu:focus-visible{opacity:1}
-.grp:hover .grp-add,.grp-add:focus-visible{opacity:1}
+.grp .badge{margin-right:2px}
 .buf{position:relative;display:flex;align-items:center;gap:var(--list-item-gap);width:100%;height:max(var(--buffer-row-height),calc(var(--fs) * 1.35 + var(--list-row-space)));margin:var(--buffer-margin) 0;padding:0 6px 0 10px;border:0;border-radius:var(--radius-sm);
   background:transparent;color:var(--text-2);font-size:var(--fs);line-height:1.35;cursor:pointer;text-align:left;transition:background .12s,color .12s}
 .buf:hover{background:var(--bg-hover);color:var(--text)}
@@ -350,13 +347,16 @@ details.adv .adv-body{display:flex;flex-direction:column;gap:12px;margin-top:12p
 .buf-row.confirming .b-close{display:grid;background:color-mix(in srgb,var(--danger) 16%,var(--bg-side));color:var(--danger);padding:0 8px}
 .avatar{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;font-size:10px;font-weight:700;color:#fff;flex:none;
   text-transform:uppercase;line-height:1}
-.side-foot{display:flex;align-items:center;gap:2px;padding:10px 8px;border-top:1px solid var(--border);padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.side-foot{--foot-btn:max(24px,calc(var(--fs) * 1.5 + var(--list-row-space) * 1.3));   /* follows text size and density */
+  display:flex;align-items:center;gap:2px;padding:var(--list-row-space) 8px;border-top:1px solid var(--border);padding-bottom:max(var(--list-row-space),env(safe-area-inset-bottom))}
+.side-foot .icon-btn{width:var(--foot-btn);height:var(--foot-btn)}
+.side-foot .icon-btn .i{width:calc(var(--foot-btn) * .53);height:calc(var(--foot-btn) * .53)}
 .conn{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:0 6px}
 .conn-txt{min-width:0;line-height:1.3}
 .conn-txt div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #connLabel{font-size:12.5px;font-weight:600}
 #connSub{font-size:11.5px}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.dot{width:max(6px,calc(var(--fs) * .57));height:max(6px,calc(var(--fs) * .57));border-radius:50%;background:var(--muted);flex:none}
 .dot.ok{background:var(--success);box-shadow:0 0 0 3px color-mix(in srgb,var(--success) 22%,transparent)}
 .dot.busy{background:var(--warn);animation:pulse 1.2s ease-in-out infinite}
 .dot.bad{background:var(--danger)}
@@ -779,12 +779,11 @@ dialog.sw-dlg{margin-top:12vh}
   /* Estimated off-screen heights can shift wrapped messages during a swipe. */
   .msgs .row:not(.free){content-visibility:visible}
   .icon-btn{width:40px;height:40px}
+  .side-foot{--foot-btn:40px}
   .send-btn,.attach-btn{width:40px;height:40px}
   .composer{padding:4px}
   #input{min-height:40px;padding-top:8px;padding-bottom:8px}
   .grp-name{height:40px}
-  .grp-menu{opacity:.7}
-  .grp-add{opacity:.7}
   .mark-all{height:40px;font-size:14px}
   .b-close{min-width:32px;height:32px}
   .buf-row:hover .b-close{display:none}

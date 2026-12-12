@@ -6,6 +6,13 @@ Older entries are grouped by date. macOS release builds use the same version.
 
 ## Unreleased
 
+### Changed
+- Open a network's options with right-click or long-press on its name. The
+  + and ⋯ buttons are gone, and Join a channel moved into that menu. The
+  unread count on a network now lines up with the counts on its channels.
+- Let the sidebar get as narrow as 140px, and size the message box buttons,
+  nick label and sidebar status bar from the text size and compact layout.
+
 ### Added
 - Add a Customization section to Settings for your own CSS. It applies as you
   type, is saved in the browser and can be switched off. Loading the page with

@@ -257,6 +257,7 @@ function openNetworkMenu(anchor, key) {
   if (!g) return;
   let html = `<div class="pop-h"><div><b>${esc(g.label)}</b><small>Network options</small></div></div>`;
   const network = g.server || g.items.find(b => b.lv.server);
+  if (g.server) html += `<button class="pop-i" data-act="join" ${S.connected ? '' : 'disabled'}>${ico('plus')}Join a channel…</button>`;
   if (network) html += `<button class="pop-i" data-act="channels" ${S.connected ? '' : 'disabled'}>${ico('hash')}Browse channels</button>`;
   if (index > 0) html += `<button class="pop-i" data-act="up">${ico('chevUp')}Move network up</button>`;
   if (index < networks.length - 1) html += `<button class="pop-i" data-act="down">${ico('chevDown')}Move network down</button>`;
@@ -269,10 +270,11 @@ function openNetworkMenu(anchor, key) {
     if (!action) return;
     closePopover();
     if (action === 'channels') { openChannelList(network); return; }
+    if (action === 'join') { openJoinPopover(anchor, g.server); return; }
     if (action === 'up' || action === 'down') moveNetwork(key, action === 'up' ? -1 : 1);
     else if (action === 'reset-networks') { layout.networks = []; saveLayout(); renderSidebar(); }
     else if (action === 'reset-channels') resetOrder(key);
-    $(`[data-network-menu="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+    $(`.grp-name[data-network="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   });
   $('button', p)?.focus({ preventScroll: true });
 }

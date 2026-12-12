@@ -183,8 +183,6 @@ function init() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) releaseSidebarPress(null, true); });
   $('#bufList').addEventListener('click', e => {
     if (S.suppressClick) { S.suppressClick = false; e.preventDefault(); return; }   // the long-press already opened a menu
-    const networkMenu = e.target.closest('[data-network-menu]');
-    if (networkMenu) { openNetworkMenu(networkMenu, networkMenu.dataset.networkMenu); return; }
     if (e.target.closest('[data-markall]')) { markAllRead(); return; }
     const close = e.target.closest('[data-close]');
     if (close) {
@@ -201,8 +199,6 @@ function init() {
       renderSidebar();
       return;
     }
-    const join = e.target.closest('[data-join]');
-    if (join) { const b = S.buffers.get(join.dataset.join); if (b) openJoinPopover(join, b); return; }
     const tog = e.target.closest('[data-toggle]');
     if (tog) {
       const k = tog.dataset.toggle;

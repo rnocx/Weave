@@ -245,8 +245,6 @@ function renderSidebar() {
         `<button class="grp-toggle" type="button" data-toggle="${esc(g.key)}" title="${col ? 'Expand' : 'Collapse'}">${ico('chev')}</button>` +
         `<button class="${cls}" type="button" ${g.key.startsWith('irc:') ? `data-network="${esc(g.key)}"${draggable ? ' draggable="true"' : ''} title="${draggable ? 'Drag to reorder network; right-click for options' : 'Long-press for network options'}"` : ''} ${s ? `data-id="${esc(s.id)}"` : `data-toggle="${esc(g.key)}"`}>${g.key === 'pinned' ? ico('pin', 'i-sm') : ''}<span>${esc(g.label)}</span></button>` +
         (gm ? `<span class="badge">${gm}</span>` : gu && col ? `<span class="badge soft">${gu}</span>` : '') +
-        (s ? `<button class="icon-btn grp-add" type="button" data-join="${esc(s.id)}" title="Join a channel">${ico('plus', 'i-sm')}</button>` : '') +
-        (g.key.startsWith('irc:') ? `<button class="icon-btn grp-menu" type="button" data-network-menu="${esc(g.key)}" aria-label="Network options for ${esc(g.label)}" title="Network options">${ico('more', 'i-sm')}</button>` : '') +
         `</div>`;
     }
     if (col) continue;

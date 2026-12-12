@@ -79,7 +79,7 @@ async function main() {
       assert.ok(compact.member < comfortable.member, view + ': compact member rows must be shorter');
       assert.ok(compact.sectionGap < comfortable.sectionGap, view + ': compact member groups must be closer');
       assert.ok(compact.buffer >= (phone ? 36 : 24) && compact.member >= (phone ? 34 : 24), view + ': keep usable row targets');
-      if (phone) assert.ok(await page.locator('.grp-menu').evaluate(el => el.getBoundingClientRect().height >= 40));
+      if (phone) assert.ok(await page.locator('.grp-name').first().evaluate(el => el.getBoundingClientRect().height >= 40));
       await page.evaluate(() => {
         document.querySelector('#msgs').scrollTop = 120; S.pinned = false;
         window.appearanceAnchor = captureScrollAnchor();
