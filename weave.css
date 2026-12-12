@@ -13,7 +13,8 @@
   --buffer-row-height:31px; --member-row-height:30px; --list-item-gap:9px; --list-row-space:10px;
   --network-height:30px; --network-gap:12px; --buffer-margin:1px;
   --member-group-gap:12px; --member-first-gap:6px;
-  --composer-pad:4px; --composer-input-py:4px; --composer-control:30px;
+  --composer-pad:4px; --composer-input-py:4px;
+  --composer-control:max(24px,calc(var(--fs) * 1.5 + var(--composer-input-py) * 2));   /* one text line plus padding, so it follows the text size */
   --radius:12px; --radius-sm:8px;
   --accent:var(--theme-accent);   /* a chosen accent overrides this inline (weave.js) */
   --accent-soft:color-mix(in srgb,var(--accent) 14%,transparent);
@@ -148,7 +149,7 @@
   --buffer-row-height:25px;--member-row-height:24px;--list-item-gap:6px;--list-row-space:4px;
   --network-height:26px;--network-gap:6px;--buffer-margin:0px;
   --member-group-gap:6px;--member-first-gap:2px;
-  --composer-pad:2px;--composer-input-py:3px;--composer-control:28px}
+  --composer-pad:2px;--composer-input-py:3px}
 :root[data-font=mono]{--chat-font:var(--font-mono);--nick-w:120px}
 
 html,body{height:100%}
@@ -505,16 +506,17 @@ mark.hl-q{background:color-mix(in srgb,var(--warn) 42%,transparent);color:inheri
 .composer{display:flex;align-items:flex-end;gap:8px;padding:var(--composer-pad) 6px;border-radius:12px;background:var(--bg-elev);border:1px solid var(--border-strong);
   box-shadow:var(--shadow-sm);transition:border-color .15s,box-shadow .15s}
 .composer:focus-within{border-color:color-mix(in srgb,var(--accent) 60%,var(--border-strong));box-shadow:0 0 0 3px var(--accent-soft)}
-.my-nick{flex:none;align-self:center;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:2px;padding:4px 9px;border-radius:7px;
-  background:var(--bg-active);font-size:12px;font-weight:600;color:var(--text-2)}
+.my-nick{flex:none;align-self:flex-end;display:flex;align-items:center;height:calc(var(--composer-control) - 6px);margin:3px 0 3px 2px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 9px;border-radius:7px;
+  background:var(--bg-active);font-size:calc(var(--fs) * .86);font-weight:600;color:var(--text-2)}
 .my-nick:empty{display:none}
-#input{flex:1;min-width:0;min-height:var(--composer-control);max-height:40vh;resize:none;border:0;outline:none;background:transparent;padding:var(--composer-input-py) 4px var(--composer-input-py) 6px;
+#input{flex:1;min-width:0;min-height:var(--composer-control);max-height:40vh;resize:none;border:0;outline:none;background:transparent;padding:calc((var(--composer-control) - 1.5 * var(--fs)) / 2) 4px calc((var(--composer-control) - 1.5 * var(--fs)) / 2) 6px;   /* centres one line in the control height */
   font-family:var(--chat-font);font-size:var(--fs);line-height:1.5}
 #input::placeholder{color:var(--muted)}
 .send-btn{display:grid;place-items:center;width:var(--composer-control);height:var(--composer-control);flex:none;border-radius:9px;border:0;background:var(--accent);color:var(--on-accent);cursor:pointer;transition:opacity .15s,filter .15s}
 .send-btn:hover{filter:brightness(1.08)}
 .send-btn:disabled{opacity:.35;cursor:default;filter:none}
-.send-btn .i{width:17px;height:17px;stroke-width:2.1}
+.send-btn .i{width:max(13px,calc(var(--composer-control) * .6));height:max(13px,calc(var(--composer-control) * .6));stroke-width:2.1}
+.attach-btn .i{width:max(13px,calc(var(--composer-control) * .6));height:max(13px,calc(var(--composer-control) * .6))}
 .composer-hint{display:flex;gap:14px;margin:6px 6px 0;font-size:11px;color:var(--muted);min-height:16px}
 .composer-hint:empty{display:none}
 .typing-bar{position:absolute;left:22px;bottom:100%;margin-bottom:2px;padding:2px 10px;border-radius:10px 10px 0 0;background:var(--bg-elev);font-size:11px;line-height:16px;color:var(--muted);font-style:italic;pointer-events:none;max-width:calc(100% - 44px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -814,3 +816,9 @@ dialog.sw-dlg{margin-top:12vh}
 .css-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
 .css-count{font-size:12px;color:var(--muted)}
 .set-row .lbl small code{white-space:nowrap}
+/* Slim sidebar: keep what fits, hide the rest */
+.search-btn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sidebar.narrow .search-btn kbd,.sidebar.narrow .conn-txt{display:none}
+.sidebar.narrow .conn{flex:0 0 auto}
+.sidebar.narrow .side-foot{justify-content:space-between}
+.brand .ver{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

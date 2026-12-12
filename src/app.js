@@ -61,13 +61,14 @@ function readConnectForm() {
 
 // Sidebar width: drag its right edge (or focus it and use the arrow keys);
 // double-click resets. Kept per browser, like the buffer order.
-const SIDE_MIN = 220, SIDE_MAX = 480;
+const SIDE_MIN = 140, SIDE_MAX = 480, SIDE_NARROW = 200;
 function initSideResize() {
   const handle = $('#sideResize'), app = $('#chatScreen');
   const root = document.documentElement;
   const apply = w => {
-    if (w == null) { root.style.removeProperty('--side-w'); return; }
-    root.style.setProperty('--side-w', Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, w))) + 'px');
+    const px = w == null ? null : Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, w)));
+    if (px == null) root.style.removeProperty('--side-w'); else root.style.setProperty('--side-w', px + 'px');
+    $('#sidebar').classList.toggle('narrow', px != null && px < SIDE_NARROW);   // drops what no longer fits
   };
   const current = () => $('#sidebar').getBoundingClientRect().width;
   const save = () => store.set('sideW', Math.round(current()));
