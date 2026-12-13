@@ -381,6 +381,24 @@ details.adv .adv-body{display:flex;flex-direction:column;gap:12px;margin-top:12p
 #btnMenu.has-mention::after{background:var(--danger)}
 .tab-btn .i{width:18px;height:18px}
 
+:root .topbar.compact-channel{height:calc(28px + env(safe-area-inset-top));min-height:28px;gap:6px;
+  padding:env(safe-area-inset-top) 8px 0;white-space:nowrap}
+.compact-channel .tb-main{flex-direction:row;align-items:center;justify-content:flex-start;gap:6px}
+.compact-channel .tb-title{gap:6px;font-size:13px;font-weight:600;letter-spacing:normal}
+.compact-channel .tb-title .hash{margin-right:-6px}
+.compact-channel .tb-title .t{min-width:min(2ch,25%)}
+.compact-channel .tb-title .chip{display:block;flex:0 1 auto;min-width:min(2ch + 7px,25%);padding:0 0 0 6px;border-radius:0;
+  border-left:1px solid var(--border-strong);background:none;font-weight:400;letter-spacing:normal;overflow:hidden;text-overflow:ellipsis}
+.compact-channel .tb-title .tb-modes{min-width:min(3ch + 7px,25%);font-family:var(--font-mono)}
+.compact-channel .tb-topic:not(:empty){display:block;flex:1 0 min(24px,25%);min-width:0;margin:0;padding-left:6px;
+  border-left:1px solid var(--border-strong);font-size:12px;color:var(--text-2)}
+.compact-channel .icon-btn,.compact-channel .pill-btn{width:24px;height:24px;padding:0;border-radius:0}
+.compact-channel .i{width:14px;height:14px}
+.compact-channel #btnMembers{width:auto;min-width:24px;padding:0 3px 0 7px;gap:4px;
+  border:0;border-left:1px solid var(--border-strong);font-size:11px;font-weight:400}
+.compact-channel #btnMenu.has-unread::after,.compact-channel #btnMenu.has-mention::after{top:3px;right:3px;width:5px;height:5px}
+.tb-topic-full{padding:4px 6px;max-height:40vh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;font-size:12px}
+
 /* ── Search ───────────────────────────────────────────────────────────── */
 .search-bar{display:flex;align-items:center;gap:4px;padding:5px 8px 5px 16px;border-bottom:1px solid var(--border);background:var(--bg);flex:none;
   color:var(--muted)}

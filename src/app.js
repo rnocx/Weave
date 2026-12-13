@@ -357,7 +357,12 @@ function init() {
   });
   $('#btnFilter').addEventListener('click', toggleBufferFilters);
   $('#smartFilterSetting')?.addEventListener('change', e => setSmartFilter(e.target.checked));
-  $('#tbTopic').addEventListener('click', e => { if (!e.target.closest('a')) e.currentTarget.classList.add('open'); });
+  $('#tbTopic').addEventListener('click', e => {
+    if (e.target.closest('a')) return;
+    const topic = e.currentTarget;
+    if (topic.closest('.compact-channel')) openPopover(topic, `<div class="tb-topic-full">${topic.innerHTML}</div>`);
+    else topic.classList.add('open');
+  });
 
   // Messages
   const box = $('#msgs');

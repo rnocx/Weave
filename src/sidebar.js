@@ -286,15 +286,21 @@ function renderHeader() {
   renderOtrControl();
   const b = activeBuf();
   const t = $('#tbTitle'), topic = $('#tbTopic');
+  const compact = settings.density === 'compact' && settings.compactTitlebar && b?.lv.type === 'channel';
+  t.closest('.topbar').classList.toggle('compact-channel', compact);
+  topic.title = compact ? '' : 'Click to expand';
   if (!b) { t.innerHTML = ''; topic.innerHTML = ''; return; }
   const lv = b.lv;
   let pre = '';
   if (lv.type === 'channel') pre = `<span class="hash">#</span>`;
   else if (lv.type === 'private') pre = avatar(b.short_name || b.name);
-  t.innerHTML = pre + `<span class="t">${esc(bufLabel(b))}</span>` +
-    (b.modes ? `<span class="chip">${esc(b.modes)}</span>` : '') +
-    (lv.server && lv.type !== 'server' ? `<span class="chip">${esc(lv.server)}</span>` : '');
-  topic.innerHTML = b.title ? renderAnsi(b.title) : '';
+  const label = bufLabel(b);
+  const tooltip = text => compact ? ` title="${esc(text)}"` : '';
+  t.innerHTML = pre + `<span class="t"${tooltip('#' + label)}>${esc(label)}</span>` +
+    (b.modes ? `<span class="chip${compact ? ' tb-modes' : ''}"${tooltip(b.modes)}>${esc(b.modes)}</span>` : '') +
+    (lv.server && lv.type !== 'server' ? `<span class="chip"${tooltip(lv.server)}>${esc(lv.server)}</span>` : '');
+  topic.innerHTML = b.title ? renderAnsi(b.title, { media: !compact }) : '';
+  if (compact) topic.title = topic.textContent;
   topic.classList.remove('open');
   const irc = lv.plugin === 'irc' && (lv.type === 'channel' || lv.type === 'private');
   const f = $('#btnFilter');
@@ -333,4 +339,5 @@ function renderEmpty() {
   $('#channelListBar').hidden = true;
   $('#msgs').innerHTML = `<div class="buf-empty"><div class="big">${ico('msg')}</div><h3>No buffer selected</h3><div>Pick a buffer from the sidebar.</div></div>`;
   $('#tbTitle').innerHTML = ''; $('#tbTopic').innerHTML = '';
+  $('.topbar').classList.remove('compact-channel');
 }

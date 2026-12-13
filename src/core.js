@@ -183,7 +183,7 @@ const THEMES = {
 const ACCENTS = { indigo: '#6470f3', violet: '#8b5cf6', teal: '#119e9e', green: '#2f9e62', amber: '#d98a10', rose: '#e0527a', slate: '#64748b' };
 const DEFAULTS = {
   theme: 'system', darkTheme: 'weave', lightTheme: 'weave', accent: 'auto', font: 'sans', fontSize: '14', density: 'comfortable', clock: '24',
-  groupMessages: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
+  compactTitlebar: true, groupMessages: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
   notify: false, notificationSound: false, unreadOnly: false, warnDuplicateLinks: true, terminalKeys: false, typing: true, syncRead: true, syncCurrent: false, saveHistory: true,
   privatebinUrl: 'https://0bin.ch/', customCss: '', customCssOn: true,
   uploadBackend: PUBLIC ? 'off' : CONFIG.uploadBackend, litterboxTime: '24h', tmpfilesTime: '1h',
@@ -398,7 +398,7 @@ function trimUrl(u) {
   return u;
 }
 
-function linkify(text) {
+function linkify(text, media = true) {
   let html = '', last = 0, m;
   URL_RE.lastIndex = 0;
   while ((m = URL_RE.exec(text))) {
@@ -406,9 +406,11 @@ function linkify(text) {
       const url = trimUrl(m[1]);
       html += esc(text.slice(last, m.index));
       html += `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>`;
-      const kind = IMG_RE.test(url) ? 'img' : VID_RE.test(url) ? 'vid' : null;
-      if (kind && settings.media === 'auto') html += mediaHtml(url, kind);
-      else if (kind && settings.media === 'click') html += `<button class="media-btn" type="button" data-src="${esc(url)}" data-kind="${kind}">${ico('image')}${kind === 'img' ? 'Image' : 'Video'}</button>`;
+      if (media) {
+        const kind = IMG_RE.test(url) ? 'img' : VID_RE.test(url) ? 'vid' : null;
+        if (kind && settings.media === 'auto') html += mediaHtml(url, kind);
+        else if (kind && settings.media === 'click') html += `<button class="media-btn" type="button" data-src="${esc(url)}" data-kind="${kind}">${ico('image')}${kind === 'img' ? 'Image' : 'Video'}</button>`;
+      }
       last = m.index + url.length;
       URL_RE.lastIndex = last;
     } else {
@@ -425,7 +427,7 @@ function mediaHtml(url, kind) {
     : `<span class="media"><video src="${esc(url)}" controls preload="metadata"></video></span>`;
 }
 
-function renderAnsi(str, { links = true, foreground = null, foregroundNick = null, foregroundStyle = null, terminal = false } = {}) {
+function renderAnsi(str, { links = true, media = true, foreground = null, foregroundNick = null, foregroundStyle = null, terminal = false } = {}) {
   if (!str) return '';
   let html = '', offset = 0;
   const nickStart = foregroundNick ? stripAnsi(str).indexOf(foregroundNick) : -1;
@@ -438,7 +440,7 @@ function renderAnsi(str, { links = true, foreground = null, foregroundNick = nul
     offset += t.length;
     for (const [text, forcedColor] of parts) {
       if (!text) continue;
-      let inner = links ? linkify(text) : esc(text);
+      let inner = links ? linkify(text, media) : esc(text);
       if (foregroundNick && forcedColor) inner = `<span class="nick offline" data-nick="${esc(foregroundNick)}" title="Not in this channel">${inner}</span>`;
       const override = forcedColor && foregroundStyle;
       const attrs = override ? Object.fromEntries(['b', 'd', 'i', 'u', 'r', 's'].map(key => [key, s[key] || override[key]])) : s;
