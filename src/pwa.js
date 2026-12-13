@@ -110,9 +110,9 @@ function overlayOpened() {
   S.overlayPushed = true;
 }
 function overlaysClosed() { if (!anyOverlayOpen()) S.overlayPushed = false; }
-function closeAllOverlays() {
+function closeAllOverlays({ keepSettings = false } = {}) {
   closePopover();
-  $$('dialog[open]').forEach(d => d.close());
+  $$(keepSettings ? 'dialog[open]:not(#settingsDlg)' : 'dialog[open]').forEach(d => d.close());
   closeDrawers();
 }
 

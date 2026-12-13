@@ -29,6 +29,7 @@ const { chromium } = require('playwright');
       await page.evaluate(() => { applyNotifyLevel(S.buffers.get('3'), 'none'); renderSidebar(); });
       assert.deepEqual(await page.locator('#bufList .buf').evaluateAll(rows => rows.map(r => r.dataset.id)), ['1', '2', '3'], 'read and muted channels stay visible');
       await page.evaluate(() => openSettings());
+      await page.locator('[data-settings-nav=chat]').click();
       await page.locator('label.switch').filter({ has: page.getByRole('checkbox', { name: 'Show only unread', exact: true }) }).click();
       assert.equal(await page.getByRole('checkbox', { name: 'Show only unread', exact: true }).isChecked(), true);
       await page.locator('#settingsDlg [data-close]').click();

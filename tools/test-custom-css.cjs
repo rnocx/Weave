@@ -18,6 +18,7 @@ const { chromium } = require('playwright');
     const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const before = await bg();
     await page.evaluate(() => openSettings());
+    await page.locator('[data-settings-nav=custom]').click();
     await page.locator('#customCssText').fill('body{background:rgb(1,2,3)!important}');
     assert.equal(await bg(), 'rgb(1, 2, 3)', 'CSS applies while typing');
     await page.locator('[data-setting=customCssOn]').evaluate(el => el.click());
@@ -28,6 +29,7 @@ const { chromium } = require('playwright');
     await page.reload();   // stored in the browser
     assert.equal(await bg(), 'rgb(1, 2, 3)', 'comes back after a reload');
     await page.evaluate(() => openSettings());
+    await page.locator('[data-settings-nav=custom]').click();
     assert.equal(await page.locator('#customCssText').inputValue(), 'body{background:rgb(1,2,3)!important}');
 
     await page.goto(url + '?nocss');
@@ -35,6 +37,7 @@ const { chromium } = require('playwright');
 
     await page.goto(url);
     await page.evaluate(() => openSettings());
+    await page.locator('[data-settings-nav=custom]').click();
     await page.locator('#btnCssClear').click();
     await page.reload();
     assert.equal(await bg(), before, 'Clear removes it for good');

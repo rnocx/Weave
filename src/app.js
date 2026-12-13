@@ -583,9 +583,14 @@ function init() {
     appUpdates.hidden = !/^https?:$/.test(location.protocol);
     appUpdates.addEventListener('click', () => openSettings('about'));
   }
-  PHONE_MQ.addEventListener('change', () => { closeAllOverlays(); renderNicklist(); });
+  PHONE_MQ.addEventListener('change', () => {
+    closeAllOverlays({ keepSettings: true });
+    if ($('#settingsDlg').open) { renderSettingsNavigation(); overlayOpened(); }
+    renderNicklist();
+  });
 
   // Settings dialog
+  initSettingsNavigation();
   const sd = $('#settingsDlg');
   sd.addEventListener('click', e => {
     // Backdrop click: the target is the <dialog> itself and the pointer is really

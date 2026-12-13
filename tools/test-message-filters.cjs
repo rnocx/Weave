@@ -82,6 +82,7 @@ async function main() {
     assert.equal(await eye.getAttribute('aria-pressed'), 'true', 'the global tagging option does not change the buffer filter switch');
     assert.deepEqual(await ids(), [6, 7, 8], 'turning the option off does not unhide existing server-filtered history');
     await page.evaluate(() => openSettings());
+    await page.locator('[data-settings-nav=weechat]').click();
     await page.waitForFunction(() => !document.querySelector('#smartFilterSetting').disabled);
     assert.equal(await page.locator('#smartFilterSetting').isChecked(), false);
     await page.locator('#smartFilterSetting').locator('..').click(); await idle();

@@ -64,14 +64,70 @@ async function main() {
       const comfortableComposer = await composerHeight();
       const comfortable = await measure();
       const titlebarSetting = page.getByRole('checkbox', { name: 'Compact channel titlebar' });
+      const dialog = page.locator('#settingsDlg');
+      const nav = dialog.getByRole('navigation', { name: 'Settings categories' });
+      const appearance = nav.getByRole('button', { name: 'Appearance' });
+      const searchSettings = dialog.getByRole('searchbox', { name: 'Search settings' });
+      const layoutTab = dialog.getByRole('button', { name: 'Layout & text' });
+      const openLayout = async () => {
+        await page.evaluate(() => openSettings());
+        if (phone) await appearance.click();
+        await layoutTab.click();
+      };
       await page.evaluate(() => { closeDrawers(); openSettings(); });
+      const content = dialog.locator('#settingsContent');
+      if (phone) {
+        assert.equal(await content.isHidden(), true, 'phones open on the category list');
+      } else {
+        const [sidebar, panel] = await Promise.all([nav.boundingBox(), content.boundingBox()]);
+        assert.ok(sidebar.x + sidebar.width <= panel.x + 1, 'desktop categories appear beside the settings');
+        assert.equal(await appearance.getAttribute('aria-current'), 'page');
+      }
+      await searchSettings.fill('compact titlebar');
+      assert.equal(await titlebarSetting.isVisible(), true, 'search finds settings in other Appearance sections');
+      assert.equal(await dialog.locator('#darkThemes').isHidden(), true);
+      assert.equal(await nav.isVisible(), !phone);
+      await searchSettings.fill('PrivateBin');
+      assert.equal(await dialog.locator('[data-setting=privatebinUrl]').isVisible(), true, 'search crosses categories');
+      await searchSettings.fill('no matching setting here');
+      assert.equal(await dialog.getByRole('status', { name: '' }).filter({ hasText: 'No matching settings.' }).isVisible(), true);
+      await searchSettings.press('Escape');
+      assert.equal(await searchSettings.inputValue(), '');
+      if (phone) {
+        await appearance.click();
+        assert.equal(await nav.isHidden(), true, 'phone categories open a full-width page');
+        assert.equal(await searchSettings.isHidden(), true);
+        await dialog.getByRole('button', { name: 'Back to Settings' }).click();
+        assert.equal(await appearance.evaluate(el => document.activeElement === el), true);
+        await appearance.click();
+        assert.equal(await dialog.locator('#darkThemes').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 2);
+      }
+      const mode = dialog.getByRole('group', { name: 'Color mode' });
+      assert.deepEqual(await mode.getByRole('button').allTextContents(), ['System', 'Light', 'Dark']);
+      assert.equal(await dialog.locator('#darkThemes .theme-card').count(), 10);
+      assert.equal(await dialog.locator('#lightThemes .theme-card').count(), 4);
+      assert.equal(await dialog.locator('#swatches button').count(), 8);
+      await mode.getByRole('button', { name: 'Dark', exact: true }).click();
+      const nord = dialog.getByRole('button', { name: 'Nord', exact: true });
+      await nord.press('Enter');
+      assert.equal(await nord.getAttribute('aria-pressed'), 'true');
+      assert.equal(await nord.evaluate(el => document.activeElement === el), true, 'palette selection keeps keyboard focus');
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), 'nord');
+      const teal = dialog.getByRole('button', { name: 'Teal', exact: true });
+      await teal.click();
+      assert.equal(await teal.getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue('--accent')), '#119e9e');
+      await dialog.locator('#darkThemes [data-palette=weave]').click();
+      await dialog.locator('#swatches [data-accent=auto]').click();
+      await mode.getByRole('button', { name: 'System' }).click();
+      await layoutTab.click();
       assert.equal(await titlebarSetting.isChecked(), true, 'existing preferences keep the compact titlebar enabled');
       await page.locator('[data-setting=density] [data-v=compact]').click();
       await titlebarSetting.locator('..').click();
       await page.locator('#settingsDlg [data-close]').click();
       assert.equal(await headerHeight(), comfortableHeader, view + ': Compact density can use the regular titlebar');
       assert.equal(await page.evaluate(() => document.documentElement.dataset.density), 'compact');
-      await page.evaluate(() => openSettings());
+      await openLayout();
       await titlebarSetting.locator('..').click();
       await page.locator('#settingsDlg [data-close]').click();
       assert.equal(await headerHeight(), 28, view + ': density switches the channel header immediately');
@@ -150,7 +206,7 @@ async function main() {
         document.querySelector('#msgs').scrollTop = 120; S.pinned = false;
         window.appearanceAnchor = captureScrollAnchor();
       });
-      await page.evaluate(() => openSettings());
+      await openLayout();
       const slider = page.getByRole('slider', { name: 'Text size' });
       assert.equal(await slider.inputValue(), '15', 'preserve the old saved size');
       assert.equal(await slider.getAttribute('min'), '10');
@@ -179,18 +235,18 @@ async function main() {
       await page.screenshot({ path: path.join(root, `work/appearance/${view}-settings.png`) });
       // Reopening settings and reloading the document retain the current value.
       await page.locator('#settingsDlg [data-close]').click();
-      await page.evaluate(() => openSettings());
+      await openLayout();
       assert.equal(await slider.inputValue(), '20');
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('weave.settings')).fontSize), '20');
       // Reload the same origin. Seed the legacy value only when no settings exist.
       await page.reload();
-      await page.evaluate(() => openSettings());
+      await openLayout();
       assert.equal(await page.getByRole('slider', { name: 'Text size' }).inputValue(), '20');
       assert.equal(await page.evaluate(() => document.documentElement.dataset.density), 'compact');
       assert.equal(await titlebarSetting.isChecked(), false, 'the titlebar preference survives a reload');
       await context.close();
     }
-    console.log('Appearance: live compact titlebar, topic formatting and overflow, member and search controls, list density, text size, keyboard, and saved settings passed on desktop, phone, and Mac layouts.');
+    console.log('Appearance: desktop sidebar, phone categories and Back, Settings search, theme controls, compact titlebar, text size, and saved preferences passed.');
   } finally { await browser.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

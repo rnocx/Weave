@@ -272,132 +272,215 @@
 </dialog>
 
 <dialog id="settingsDlg" aria-label="Settings">
-  <div class="dlg">
-    <div class="dlg-h"><h2>Settings</h2><button class="icon-btn" type="button" data-close title="Close"><svg class="i" data-i="x"></svg></button></div>
-    <div class="dlg-b">
-      <div class="set-sec"><h3>Appearance</h3>
-        <div class="set-row"><div class="lbl"><b>Mode</b></div>
-          <div class="seg" data-setting="theme"><button data-v="system">System</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
-        <div class="set-row col"><div class="lbl"><b>Dark theme</b></div><div class="theme-grid" id="darkThemes"></div></div>
-        <div class="set-row col"><div class="lbl"><b>Light theme</b></div><div class="theme-grid" id="lightThemes"></div></div>
-        <div class="set-row"><div class="lbl"><b>Accent</b></div><div class="swatches" id="swatches"></div></div>
-        <div class="set-row"><div class="lbl"><b>Chat font</b></div>
-          <div class="seg" data-setting="font"><button data-v="sans">Sans</button><button data-v="mono">Mono</button></div></div>
-        <div class="set-row"><div class="lbl"><b><label for="fontSize">Text size</label></b></div>
-          <div class="font-size-control"><input type="range" id="fontSize" data-setting="fontSize" min="10" max="20" step="1" value="14"><output id="fontSizeValue" for="fontSize">14 px</output></div></div>
-        <div class="set-row"><div class="lbl"><b>Density</b></div>
-          <div class="seg" data-setting="density"><button data-v="comfortable">Comfortable</button><button data-v="compact">Compact</button></div></div>
-        <div class="set-row"><div class="lbl"><b>Compact channel titlebar</b><small id="compactTitlebarHelp">Use a one-line channel titlebar in Compact density.</small></div>
-          <label class="switch"><input type="checkbox" data-setting="compactTitlebar" aria-label="Compact channel titlebar" aria-describedby="compactTitlebarHelp"><span class="sw"></span></label></div>
-        <div class="set-row"><div class="lbl"><b>Clock</b></div>
-          <div class="seg" data-setting="clock"><button data-v="24">24h</button><button data-v="24s">24h:ss</button><button data-v="12">12h</button></div></div>
-        <div class="set-row"><div class="lbl"><b>Private message avatars</b><small>Show coloured initials in the buffer list. Turn off to use person outlines.</small></div>
-          <label class="switch"><input type="checkbox" data-setting="privateAvatars" aria-label="Private message avatars"><span class="sw"></span></label></div>
-      </div>
-      <div class="set-sec"><h3>Chat</h3>
-        <div class="set-row"><div class="lbl"><b>Group consecutive messages</b><small>Show a nick once per run of messages</small></div>
-          <label class="switch"><input type="checkbox" data-setting="groupMessages"><span class="sw"></span></label></div>
-        <div class="set-row"><div class="lbl"><b>WeeChat smart filter</b><small>Controls irc.look.smart_filter for all buffers and connected clients. Existing hidden lines still follow WeeChat's filter rules.</small></div>
-          <label class="switch"><input type="checkbox" id="smartFilterSetting" aria-label="WeeChat smart filter" disabled><span class="sw"></span></label></div>
-        <div class="set-row"><div class="lbl"><b>Hide all join/part/quit</b></div>
-          <label class="switch"><input type="checkbox" data-setting="hideJoins"><span class="sw"></span></label></div>
-        <div class="set-row"><div class="lbl"><b>Media previews</b><small>Images &amp; video from links load from third-party hosts</small></div>
-          <div class="seg" data-setting="media"><button data-v="off">Off</button><button data-v="click">On click</button><button data-v="auto">Auto</button></div></div>
-        <div class="set-row"><div class="lbl"><b>Show member list</b></div>
-          <label class="switch"><input type="checkbox" data-setting="nicklist"><span class="sw"></span></label></div>
-      </div>
-      <div class="set-sec"><h3>Behaviour</h3>
-        <div class="set-row"><div class="lbl"><b>Show only unread</b><small>Keep the current buffer visible. Hides read buffers, including muted channels without unread counts. Only affects this device.</small></div><label class="switch"><input type="checkbox" data-setting="unreadOnly" aria-label="Show only unread"><span class="sw"></span></label></div>
-        <div class="set-row"><div class="lbl"><b>Warn about repeated links</b><small>Check links against messages already loaded in this buffer.</small></div><label class="switch"><input type="checkbox" data-setting="warnDuplicateLinks" aria-label="Warn about repeated links"><span class="sw"></span></label></div>
-        <div class="set-row"><div class="lbl"><b>Notification sound</b><small>A short tone for mentions and private messages while Weave is running. Requires a tap or keypress first; phone background playback may be limited.</small></div><label class="switch"><input type="checkbox" data-setting="notificationSound" aria-label="Notification sound"><span class="sw"></span></label></div>
-        <div class="set-row"><div class="lbl"><b>Terminal input shortcuts</b><small>Ctrl+A/E move to the start/end of the line. Ctrl+U/K/W delete text. Overrides browser shortcuts in the message box.</small></div><label class="switch"><input type="checkbox" data-setting="terminalKeys" aria-label="Terminal input shortcuts"><span class="sw"></span></label></div>
-        <div class="set-row"><div class="lbl"><b>Desktop notifications</b><small>On highlights and private messages</small></div>
-          <label class="switch"><input type="checkbox" data-setting="notify"><span class="sw"></span></label></div>
-        <div class="set-row"><div class="lbl"><b>Typing notifications</b><small>Shows who is typing and lets others see when you are. Requires WeeChat 5.0.0 (currently a development build) with relay typing support, and an IRC server that supports typing notifications.</small></div>
-          <label class="switch"><input type="checkbox" data-setting="typing"><span class="sw"></span></label></div>
-        <div class="set-row"><div class="lbl"><b>Sync read state with WeeChat</b><small>Clear WeeChat's hotlist and move its read marker as you read</small></div>
-          <label class="switch"><input type="checkbox" data-setting="syncRead"><span class="sw"></span></label></div>
-        <div class="set-row"><div class="lbl"><b>Follow in WeeChat</b><small>Switch WeeChat's current buffer when you switch here</small></div>
-          <label class="switch"><input type="checkbox" data-setting="syncCurrent"><span class="sw"></span></label></div>
-        <div class="set-row"><div class="lbl"><b>Remember input history</b><small>Kept on this device for <kbd>↑</kbd>/<kbd>↓</kbd> recall. Lines that look like secrets (NickServ, /secure, /oper, channel keys, password options) are never saved.</small></div>
-          <label class="switch"><input type="checkbox" data-setting="saveHistory"><span class="sw"></span></label></div>
-      </div>
-      <div class="set-sec"><h3>Paste guard</h3>
-        <div class="set-row"><div class="lbl"><b>PrivateBin host</b><small>Choose “Upload encrypted paste” in the message preview to upload here. The link is added to your draft. Use a PrivateBin v2 host that allows uploads from this page via CORS. Pastes expire after one week.</small></div>
-          <input class="set-input" type="url" data-setting="privatebinUrl" placeholder="https://0bin.ch/" spellcheck="false" autocomplete="off" aria-label="PrivateBin host"></div>
-      </div>
-      <div class="set-sec" id="setUploads"><h3>File uploads</h3>
-        <div class="set-row"><div class="lbl"><b>Service</b><small>Files you attach, drop or paste are uploaded here, and the link is added to your message.</small></div>
-          <select class="set-input" data-setting="uploadBackend">
-            <option value="off">Off</option><option value="jirafeau">Jirafeau (your own server)</option>
-            <option value="litterbox">Litterbox</option><option value="tmpfiles">tmpfiles.org</option><option value="filebin">Filebin</option>
-          </select></div>
-        <div id="upLitterbox">
-        <div class="set-row"><div class="lbl"><b>About Litterbox</b><small>Free, anonymous, temporary hosting by <a href="https://litterbox.catbox.moe" target="_blank" rel="noopener noreferrer">catbox.moe</a>. Anyone with the link can download the file until it expires, and uploads can't be deleted early. Up to 1 GB per file.</small></div></div>
-        <div class="set-row"><div class="lbl"><b>Keep files for</b></div>
-          <div class="seg" data-setting="litterboxTime"><button data-v="1h">1 hour</button><button data-v="12h">12 hours</button><button data-v="24h">1 day</button><button data-v="72h">3 days</button></div></div>
-        </div>
-        <div id="upTmpfiles">
-        <div class="set-row"><div class="lbl"><b>About tmpfiles.org</b><small>Free, anonymous, temporary hosting by <a href="https://tmpfiles.org" target="_blank" rel="noopener noreferrer">tmpfiles.org</a>. The link opens a download page; anyone with it can download the file until it expires, and uploads can't be deleted early. Up to 100 MB per file.</small></div></div>
-        <div class="set-row"><div class="lbl"><b>Keep files for</b></div>
-          <div class="seg" data-setting="tmpfilesTime"><button data-v="1h">1 hour</button><button data-v="6h">6 hours</button><button data-v="24h">1 day</button><button data-v="48h">2 days</button></div></div>
-        </div>
-        <div id="upFilebin">
-        <div class="set-row"><div class="lbl"><b>About Filebin</b><small>Free, anonymous hosting by <a href="https://filebin.net" target="_blank" rel="noopener noreferrer">filebin.net</a>. Each file gets its own randomly named bin, kept for about 6 days. Anyone with the link can download the file, and delete it from its bin page (Recent uploads → "Manage…").</small></div></div>
-        </div>
-        <div id="upJirafeau">
-        <div class="set-row"><div class="lbl"><b>Jirafeau server</b><small>Your own <a href="https://gitlab.com/jirafeau/Jirafeau" target="_blank" rel="noopener noreferrer">Jirafeau</a> instance. It must allow this page via CORS; see the README.</small></div>
-          <input class="set-input" type="url" data-setting="uploadUrl" placeholder="https://files.example.com/" spellcheck="false" autocomplete="off"></div>
-        <div class="set-row"><div class="lbl"><b>Server status</b><div class="up-status" id="upStatus"></div></div>
-          <button class="btn sm" id="btnUpTest" type="button">Test</button></div>
-        <div class="set-row"><div class="lbl"><b>Keep files for</b><small>Must be a duration the server allows.</small></div>
-          <select class="set-input" data-setting="uploadTime">
-            <option value="minute">1 minute</option><option value="hour">1 hour</option><option value="day">1 day</option><option value="week">1 week</option>
-            <option value="fortnight">2 weeks</option><option value="month">1 month</option><option value="quarter">3 months</option><option value="year">1 year</option><option value="none">Forever</option>
-          </select></div>
-        <div class="set-row"><div class="lbl"><b>Upload password</b><small>Only if the server requires one. Stored unencrypted on this device.</small></div>
-          <input class="set-input" type="password" data-setting="uploadPassword" autocomplete="off"></div>
-        <div class="set-row"><div class="lbl"><b>Delete after first download</b></div>
-          <label class="switch"><input type="checkbox" data-setting="uploadOneTime"><span class="sw"></span></label></div>
-        </div>
-        <div class="set-row"><div class="lbl"><b>After uploading</b></div>
-          <div class="seg" data-setting="uploadAction"><button data-v="insert">Insert link</button><button data-v="send">Send link</button></div></div>
-        <div class="set-row col"><div class="lbl"><b>Recent uploads</b><small id="recentHint">Expired uploads are removed automatically. Removing an entry here keeps the hosted file.</small></div><div id="recentUploads" class="recent-ups" tabindex="-1" aria-label="Recent uploads"></div><div id="recentUploadNotice" class="recent-upload-notice" role="status" hidden><span id="recentUploadNoticeText"></span><button class="btn sm" id="recentUploadUndo" type="button">Undo</button></div></div>
-      </div>
-      <div class="set-sec" id="setCustom"><h3>Customization</h3>
-        <div class="set-row"><div class="lbl"><b>Custom CSS</b><small>Your own styles for the page and the standalone app. Saved in this browser and applied on every visit. If a rule makes Weave unusable, open the page with <code>?nocss</code> at the end of the address.</small></div>
-          <label class="switch"><input type="checkbox" data-setting="customCssOn" aria-label="Use custom CSS"><span class="sw"></span></label></div>
-        <div class="set-row col"><textarea class="set-input css-edit" id="customCssText" rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Custom CSS" placeholder=":root { --accent: #e0457b; }&#10;.msgs .row { font-size: 15px; }"></textarea>
-          <div class="css-actions"><span class="css-count" id="customCssCount"></span><button class="btn sm" id="btnCssClear" type="button">Clear</button></div></div>
-      </div>
-      <div class="set-sec kbd-sec"><h3>Keyboard</h3>
-        <div class="kbd-grid">
-          <span><kbd>Ctrl</kbd> <kbd>K</kbd></span><span>Jump to buffer</span>
-          <span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>P</kbd></span><span>Command palette: browse WeeChat commands (or type <kbd>/</kbd> in the message box)</span>
-          <span><kbd>Ctrl</kbd> <kbd>F</kbd></span><span>Search this buffer (<kbd>Enter</kbd> older, <kbd>Shift</kbd> <kbd>Enter</kbd> newer)</span>
-          <span><kbd>Alt</kbd> <kbd>↑</kbd> / <kbd>↓</kbd></span><span>Previous / next buffer</span>
-          <span><kbd>Alt</kbd> <kbd>A</kbd></span><span>Next buffer with activity</span>
-          <span><kbd>Shift</kbd> <kbd>Esc</kbd></span><span>Mark all buffers as read</span>
-          <span><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>↑</kbd> / <kbd>↓</kbd></span><span>Move the current buffer up / down in the sidebar</span>
-          <span>Right-click</span><span>Buffer menu: pin, move, mark as read (long-press on touch screens)</span>
-          <span>fset, /script…</span><span>The buffer's own WeeChat keys work (e.g. <kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>Alt</kbd> <kbd>Space</kbd>, <kbd>Alt</kbd> <kbd>Enter</kbd>)</span>
-          <span><kbd>Alt</kbd> <kbd>1</kbd>–<kbd>9</kbd></span><span>Buffer by number</span>
-          <span><kbd>Tab</kbd></span><span>Complete nicks, commands &amp; channels (WeeChat completion)</span>
-          <span><kbd>↑</kbd> / <kbd>↓</kbd></span><span>Input history</span>
-          <span><kbd>Shift</kbd> <kbd>Enter</kbd></span><span>New line</span>
-          <span><kbd>PgUp</kbd> / <kbd>PgDn</kbd></span><span>Scroll messages</span>
-        </div>
-      </div>
-      <div class="set-sec" id="appSec" hidden><h3>App</h3>
-        <div class="set-row"><div class="lbl"><b>Install Weave</b><small id="installHint">Add it to your home screen or desktop. It opens in its own window, without the browser's address bar.</small></div>
-          <button class="btn sm primary" id="btnInstall" type="button" hidden>Install</button></div>
-      </div>
-      <div class="set-sec" id="aboutSec"><h3>About</h3><div class="about" id="aboutText"></div>
-        <div class="set-row col" id="appUpdateRow" hidden>
-          <div class="lbl"><b>App updates</b><small>Reloads Weave from this server. Your settings and saved drafts stay on this device.</small></div>
-          <div class="app-update-actions"><button class="btn sm" id="btnCheckUpdate" type="button">Check for updates</button><button class="btn sm" id="btnRefreshApp" type="button">Refresh app</button></div>
-          <div class="about" id="appUpdateStatus" role="status" aria-live="polite"></div>
-        </div>
+  <div class="dlg settings-dialog">
+    <div class="dlg-h">
+      <button class="settings-back" id="settingsBack" type="button" aria-label="Back to Settings" hidden><svg class="i i-sm" data-i="arrowL" aria-hidden="true"></svg>Back</button>
+      <h2 id="settingsHeading" tabindex="-1" autofocus>Settings</h2>
+      <label class="settings-search" id="settingsSearchLabel"><svg class="i i-sm" data-i="search" aria-hidden="true"></svg>
+        <input id="settingsSearch" type="search" aria-label="Search settings" placeholder="Search settings" autocomplete="off">
+      </label>
+      <button class="icon-btn" type="button" data-close title="Close"><svg class="i" data-i="x"></svg></button>
+    </div>
+    <div class="settings-layout">
+      <nav class="settings-nav" id="settingsNav" aria-label="Settings categories">
+        <button class="settings-category" type="button" data-settings-nav="appearance" aria-controls="settingsPage-appearance" aria-label="Appearance">
+          <svg class="i i-sm" data-i="sun" aria-hidden="true"></svg><span><b>Appearance</b><small>Theme, color, density, and text size</small></span><svg class="i i-sm settings-chevron" data-i="chev" aria-hidden="true"></svg>
+        </button>
+        <button class="settings-category" type="button" data-settings-nav="chat" aria-controls="settingsPage-chat" aria-label="Chat &amp; buffers">
+          <svg class="i i-sm" data-i="msg" aria-hidden="true"></svg><span><b>Chat &amp; buffers</b><small>Message layout, unread buffers, and members</small></span><svg class="i i-sm settings-chevron" data-i="chev" aria-hidden="true"></svg>
+        </button>
+        <button class="settings-category" type="button" data-settings-nav="notifications" aria-controls="settingsPage-notifications" aria-label="Notifications">
+          <svg class="i i-sm" data-i="bell" aria-hidden="true"></svg><span><b>Notifications</b><small>Desktop alerts, sound, and typing</small></span><svg class="i i-sm settings-chevron" data-i="chev" aria-hidden="true"></svg>
+        </button>
+        <button class="settings-category" type="button" data-settings-nav="uploads" aria-controls="settingsPage-uploads" aria-label="Files &amp; pastes">
+          <svg class="i i-sm" data-i="clip" aria-hidden="true"></svg><span><b>Files &amp; pastes</b><small>Upload services, recent uploads, and PrivateBin</small></span><svg class="i i-sm settings-chevron" data-i="chev" aria-hidden="true"></svg>
+        </button>
+        <button class="settings-category" type="button" data-settings-nav="weechat" aria-controls="settingsPage-weechat" aria-label="WeeChat">
+          <svg class="i i-sm" data-i="server" aria-hidden="true"></svg><span><b>WeeChat</b><small>Relay filters and buffer sync</small></span><svg class="i i-sm settings-chevron" data-i="chev" aria-hidden="true"></svg>
+        </button>
+        <button class="settings-category" type="button" data-settings-nav="keyboard" aria-controls="settingsPage-keyboard" aria-label="Keyboard">
+          <svg class="i i-sm" data-i="term" aria-hidden="true"></svg><span><b>Keyboard</b><small>Input history and shortcuts</small></span><svg class="i i-sm settings-chevron" data-i="chev" aria-hidden="true"></svg>
+        </button>
+        <button class="settings-category" type="button" data-settings-nav="custom" aria-controls="settingsPage-custom" aria-label="Custom CSS">
+          <svg class="i i-sm" data-i="sliders" aria-hidden="true"></svg><span><b>Custom CSS</b><small>Styles for the web and standalone app</small></span><svg class="i i-sm settings-chevron" data-i="chev" aria-hidden="true"></svg>
+        </button>
+        <button class="settings-category" type="button" data-settings-nav="about" aria-controls="settingsPage-about" aria-label="About">
+          <svg class="i i-sm" data-i="info" aria-hidden="true"></svg><span><b>About</b><small>Version, installation, and updates</small></span><svg class="i i-sm settings-chevron" data-i="chev" aria-hidden="true"></svg>
+        </button>
+      </nav>
+      <div class="dlg-b" id="settingsContent">
+        <h3 class="settings-page-title" id="settingsSearchHeading" hidden>Search results</h3>
+        <p class="muted" id="settingsNoResults" role="status" hidden>No matching settings.</p>
+        <section class="settings-page" id="settingsPage-appearance" data-settings-page="appearance" aria-labelledby="settingsTitle-appearance">
+          <h3 id="settingsTitle-appearance" class="settings-page-title">Appearance</h3>
+          <div class="settings-appearance-tabs" role="group" aria-label="Appearance sections">
+            <button type="button" data-settings-appearance="colors">Theme &amp; colors</button>
+            <button type="button" data-settings-appearance="layout">Layout &amp; text</button>
+          </div>
+          <div class="set-sec" data-settings-pane="colors" data-settings-keywords="Theme and colors">
+            <div class="set-row"><div class="lbl"><b>Color mode</b></div>
+              <div class="seg" data-setting="theme" role="group" aria-label="Color mode"><button data-v="system">System</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+            <div class="set-row col"><div class="lbl"><b id="darkThemesLabel">Dark theme</b></div><div class="theme-grid" id="darkThemes" role="group" aria-labelledby="darkThemesLabel"></div></div>
+            <div class="set-row col"><div class="lbl"><b id="lightThemesLabel">Light theme</b></div><div class="theme-grid" id="lightThemes" role="group" aria-labelledby="lightThemesLabel"></div></div>
+            <div class="set-row"><div class="lbl"><b id="swatchesLabel">Accent color</b></div><div class="swatches" id="swatches" role="group" aria-labelledby="swatchesLabel"></div></div>
+          </div>
+          <div class="set-sec" data-settings-pane="layout" data-settings-keywords="Layout and text">
+            <div class="set-row"><div class="lbl"><b>Density</b></div>
+              <div class="seg" data-setting="density" role="group" aria-label="Density"><button data-v="comfortable">Comfortable</button><button data-v="compact">Compact</button></div></div>
+            <div class="set-row"><div class="lbl"><b>Compact channel titlebar</b><small id="compactTitlebarHelp">Use a one-line channel titlebar in Compact density.</small></div>
+              <label class="switch"><input type="checkbox" data-setting="compactTitlebar" aria-label="Compact channel titlebar" aria-describedby="compactTitlebarHelp"><span class="sw"></span></label></div>
+            <div class="set-row"><div class="lbl"><b><label for="fontSize">Text size</label></b></div>
+              <div class="font-size-control"><input type="range" id="fontSize" data-setting="fontSize" min="10" max="20" step="1" value="14"><output id="fontSizeValue" for="fontSize">14 px</output></div></div>
+            <div class="set-row"><div class="lbl"><b>Chat font</b></div>
+              <div class="seg" data-setting="font" role="group" aria-label="Chat font"><button data-v="sans">Sans</button><button data-v="mono">Mono</button></div></div>
+            <div class="set-row"><div class="lbl"><b>Clock</b></div>
+              <div class="seg" data-setting="clock" role="group" aria-label="Clock"><button data-v="24">24h</button><button data-v="24s">24h:ss</button><button data-v="12">12h</button></div></div>
+          </div>
+        </section>
+        <section class="settings-page" id="settingsPage-chat" data-settings-page="chat" aria-labelledby="settingsTitle-chat">
+          <h3 id="settingsTitle-chat" class="settings-page-title">Chat &amp; buffers</h3>
+          <div class="set-sec">
+            <h4>Messages</h4>
+            <div class="set-row"><div class="lbl"><b>Group consecutive messages</b><small>Show a nick once per run of messages</small></div>
+              <label class="switch"><input type="checkbox" data-setting="groupMessages" aria-label="Group consecutive messages"><span class="sw"></span></label></div>
+            <div class="set-row"><div class="lbl"><b>Hide all join/part/quit</b></div>
+              <label class="switch"><input type="checkbox" data-setting="hideJoins" aria-label="Hide all join/part/quit"><span class="sw"></span></label></div>
+            <div class="set-row"><div class="lbl"><b>Media previews</b><small>Images &amp; video from links load from third-party hosts</small></div>
+              <div class="seg" data-setting="media"><button data-v="off">Off</button><button data-v="click">On click</button><button data-v="auto">Auto</button></div></div>
+            <div class="set-row"><div class="lbl"><b>Warn about repeated links</b><small>Check links against messages already loaded in this buffer.</small></div><label class="switch"><input type="checkbox" data-setting="warnDuplicateLinks" aria-label="Warn about repeated links"><span class="sw"></span></label></div>
+          </div>
+          <div class="set-sec">
+            <h4>Buffers</h4>
+            <div class="set-row"><div class="lbl"><b>Show only unread</b><small>Keep the current buffer visible. Hides read buffers, including muted channels without unread counts. Only affects this device.</small></div><label class="switch"><input type="checkbox" data-setting="unreadOnly" aria-label="Show only unread"><span class="sw"></span></label></div>
+            <div class="set-row"><div class="lbl"><b>Show member list</b></div>
+              <label class="switch"><input type="checkbox" data-setting="nicklist" aria-label="Show member list"><span class="sw"></span></label></div>
+            <div class="set-row"><div class="lbl"><b>Private message avatars</b><small>Show coloured initials in the buffer list. Turn off to use person outlines.</small></div>
+              <label class="switch"><input type="checkbox" data-setting="privateAvatars" aria-label="Private message avatars"><span class="sw"></span></label></div>
+          </div>
+        </section>
+        <section class="settings-page" id="settingsPage-notifications" data-settings-page="notifications" aria-labelledby="settingsTitle-notifications">
+          <h3 id="settingsTitle-notifications" class="settings-page-title">Notifications</h3>
+          <div class="set-sec">
+            <div class="set-row"><div class="lbl"><b>Desktop notifications</b><small>On highlights and private messages</small></div>
+              <label class="switch"><input type="checkbox" data-setting="notify" aria-label="Desktop notifications"><span class="sw"></span></label></div>
+            <div class="set-row"><div class="lbl"><b>Notification sound</b><small>A short tone for mentions and private messages while Weave is running. Requires a tap or keypress first; phone background playback may be limited.</small></div><label class="switch"><input type="checkbox" data-setting="notificationSound" aria-label="Notification sound"><span class="sw"></span></label></div>
+            <div class="set-row"><div class="lbl"><b>Typing notifications</b><small>Shows who is typing and lets others see when you are. Requires WeeChat 5.0.0 (currently a development build) with relay typing support, and an IRC server that supports typing notifications.</small></div>
+              <label class="switch"><input type="checkbox" data-setting="typing" aria-label="Typing notifications"><span class="sw"></span></label></div>
+          </div>
+        </section>
+        <section class="settings-page" id="settingsPage-uploads" data-settings-page="uploads" aria-labelledby="settingsTitle-uploads">
+          <h3 id="settingsTitle-uploads" class="settings-page-title">Files &amp; pastes</h3>
+          <div class="set-sec" id="setUploads">
+            <h4>File uploads</h4>
+            <div class="set-row"><div class="lbl"><b>Upload service</b><small>Files you attach, drop or paste are uploaded here, and the link is added to your message.</small></div>
+              <select class="set-input" data-setting="uploadBackend" aria-label="Upload service">
+                <option value="off">Off</option><option value="jirafeau">Jirafeau (your own server)</option>
+                <option value="litterbox">Litterbox</option><option value="tmpfiles">tmpfiles.org</option><option value="filebin">Filebin</option>
+              </select></div>
+            <div id="upLitterbox">
+            <div class="set-row"><div class="lbl"><b>About Litterbox</b><small>Free, anonymous, temporary hosting by <a href="https://litterbox.catbox.moe" target="_blank" rel="noopener noreferrer">catbox.moe</a>. Anyone with the link can download the file until it expires, and uploads can't be deleted early. Up to 1 GB per file.</small></div></div>
+            <div class="set-row"><div class="lbl"><b>Keep files for</b></div>
+              <div class="seg" data-setting="litterboxTime"><button data-v="1h">1 hour</button><button data-v="12h">12 hours</button><button data-v="24h">1 day</button><button data-v="72h">3 days</button></div></div>
+            </div>
+            <div id="upTmpfiles">
+            <div class="set-row"><div class="lbl"><b>About tmpfiles.org</b><small>Free, anonymous, temporary hosting by <a href="https://tmpfiles.org" target="_blank" rel="noopener noreferrer">tmpfiles.org</a>. The link opens a download page; anyone with it can download the file until it expires, and uploads can't be deleted early. Up to 100 MB per file.</small></div></div>
+            <div class="set-row"><div class="lbl"><b>Keep files for</b></div>
+              <div class="seg" data-setting="tmpfilesTime"><button data-v="1h">1 hour</button><button data-v="6h">6 hours</button><button data-v="24h">1 day</button><button data-v="48h">2 days</button></div></div>
+            </div>
+            <div id="upFilebin">
+            <div class="set-row"><div class="lbl"><b>About Filebin</b><small>Free, anonymous hosting by <a href="https://filebin.net" target="_blank" rel="noopener noreferrer">filebin.net</a>. Each file gets its own randomly named bin, kept for about 6 days. Anyone with the link can download the file, and delete it from its bin page (Recent uploads → "Manage…").</small></div></div>
+            </div>
+            <div id="upJirafeau">
+            <div class="set-row"><div class="lbl"><b>Jirafeau server</b><small>Your own <a href="https://gitlab.com/jirafeau/Jirafeau" target="_blank" rel="noopener noreferrer">Jirafeau</a> instance. It must allow this page via CORS; see the README.</small></div>
+              <input class="set-input" type="url" data-setting="uploadUrl" placeholder="https://files.example.com/" spellcheck="false" autocomplete="off" aria-label="Jirafeau server"></div>
+            <div class="set-row"><div class="lbl"><b>Server status</b><div class="up-status" id="upStatus"></div></div>
+              <button class="btn sm" id="btnUpTest" type="button">Test</button></div>
+            <div class="set-row"><div class="lbl"><b>Keep files for</b><small>Must be a duration the server allows.</small></div>
+              <select class="set-input" data-setting="uploadTime" aria-label="Keep files for">
+                <option value="minute">1 minute</option><option value="hour">1 hour</option><option value="day">1 day</option><option value="week">1 week</option>
+                <option value="fortnight">2 weeks</option><option value="month">1 month</option><option value="quarter">3 months</option><option value="year">1 year</option><option value="none">Forever</option>
+              </select></div>
+            <div class="set-row"><div class="lbl"><b>Upload password</b><small>Only if the server requires one. Stored unencrypted on this device.</small></div>
+              <input class="set-input" type="password" data-setting="uploadPassword" autocomplete="off" aria-label="Upload password"></div>
+            <div class="set-row"><div class="lbl"><b>Delete after first download</b></div>
+              <label class="switch"><input type="checkbox" data-setting="uploadOneTime" aria-label="Delete after first download"><span class="sw"></span></label></div>
+            </div>
+            <div class="set-row"><div class="lbl"><b>After uploading</b></div>
+              <div class="seg" data-setting="uploadAction"><button data-v="insert">Insert link</button><button data-v="send">Send link</button></div></div>
+            <div class="set-row col"><div class="lbl"><b>Recent uploads</b><small id="recentHint">Expired uploads are removed automatically. Removing an entry here keeps the hosted file.</small></div><div id="recentUploads" class="recent-ups" tabindex="-1" aria-label="Recent uploads"></div><div id="recentUploadNotice" class="recent-upload-notice" role="status" hidden><span id="recentUploadNoticeText"></span><button class="btn sm" id="recentUploadUndo" type="button">Undo</button></div></div>
+          </div>
+          <div class="set-sec">
+            <h4>Paste guard</h4>
+            <div class="set-row"><div class="lbl"><b>PrivateBin host</b><small>Choose “Upload encrypted paste” in the message preview to upload here. The link is added to your draft. Use a PrivateBin v2 host that allows uploads from this page via CORS. Pastes expire after one week.</small></div>
+              <input class="set-input" type="url" data-setting="privatebinUrl" placeholder="https://0bin.ch/" spellcheck="false" autocomplete="off" aria-label="PrivateBin host"></div>
+          </div>
+        </section>
+        <section class="settings-page" id="settingsPage-weechat" data-settings-page="weechat" aria-labelledby="settingsTitle-weechat">
+          <h3 id="settingsTitle-weechat" class="settings-page-title">WeeChat</h3>
+          <div class="set-sec">
+            <div class="set-row"><div class="lbl"><b>WeeChat smart filter</b><small>Controls irc.look.smart_filter for all buffers and connected clients. Existing hidden lines still follow WeeChat's filter rules.</small></div>
+              <label class="switch"><input type="checkbox" id="smartFilterSetting" aria-label="WeeChat smart filter" disabled><span class="sw"></span></label></div>
+            <div class="set-row"><div class="lbl"><b>Sync read state with WeeChat</b><small>Clear WeeChat's hotlist and move its read marker as you read</small></div>
+              <label class="switch"><input type="checkbox" data-setting="syncRead" aria-label="Sync read state with WeeChat"><span class="sw"></span></label></div>
+            <div class="set-row"><div class="lbl"><b>Follow in WeeChat</b><small>Switch WeeChat's current buffer when you switch here</small></div>
+              <label class="switch"><input type="checkbox" data-setting="syncCurrent" aria-label="Follow in WeeChat"><span class="sw"></span></label></div>
+          </div>
+        </section>
+        <section class="settings-page" id="settingsPage-keyboard" data-settings-page="keyboard" aria-labelledby="settingsTitle-keyboard">
+          <h3 id="settingsTitle-keyboard" class="settings-page-title">Keyboard</h3>
+          <div class="set-sec">
+            <h4>Input</h4>
+            <div class="set-row"><div class="lbl"><b>Terminal input shortcuts</b><small>Ctrl+A/E move to the start/end of the line. Ctrl+U/K/W delete text. Overrides browser shortcuts in the message box.</small></div><label class="switch"><input type="checkbox" data-setting="terminalKeys" aria-label="Terminal input shortcuts"><span class="sw"></span></label></div>
+            <div class="set-row"><div class="lbl"><b>Remember input history</b><small>Kept on this device for <kbd>↑</kbd>/<kbd>↓</kbd> recall. Lines that look like secrets (NickServ, /secure, /oper, channel keys, password options) are never saved.</small></div>
+              <label class="switch"><input type="checkbox" data-setting="saveHistory" aria-label="Remember input history"><span class="sw"></span></label></div>
+          </div>
+          <div class="set-sec">
+            <h4>Shortcuts</h4>
+            <div class="set-row col">
+              <div class="kbd-grid">
+                <span><kbd>Ctrl</kbd> <kbd>K</kbd></span><span>Jump to buffer</span>
+                <span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>P</kbd></span><span>Command palette: browse WeeChat commands (or type <kbd>/</kbd> in the message box)</span>
+                <span><kbd>Ctrl</kbd> <kbd>F</kbd></span><span>Search this buffer (<kbd>Enter</kbd> older, <kbd>Shift</kbd> <kbd>Enter</kbd> newer)</span>
+                <span><kbd>Alt</kbd> <kbd>↑</kbd> / <kbd>↓</kbd></span><span>Previous / next buffer</span>
+                <span><kbd>Alt</kbd> <kbd>A</kbd></span><span>Next buffer with activity</span>
+                <span><kbd>Shift</kbd> <kbd>Esc</kbd></span><span>Mark all buffers as read</span>
+                <span><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>↑</kbd> / <kbd>↓</kbd></span><span>Move the current buffer up / down in the sidebar</span>
+                <span>Right-click</span><span>Buffer menu: pin, move, mark as read (long-press on touch screens)</span>
+                <span>fset, /script…</span><span>The buffer's own WeeChat keys work (e.g. <kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>Alt</kbd> <kbd>Space</kbd>, <kbd>Alt</kbd> <kbd>Enter</kbd>)</span>
+                <span><kbd>Alt</kbd> <kbd>1</kbd>–<kbd>9</kbd></span><span>Buffer by number</span>
+                <span><kbd>Tab</kbd></span><span>Complete nicks, commands &amp; channels (WeeChat completion)</span>
+                <span><kbd>↑</kbd> / <kbd>↓</kbd></span><span>Input history</span>
+                <span><kbd>Shift</kbd> <kbd>Enter</kbd></span><span>New line</span>
+                <span><kbd>PgUp</kbd> / <kbd>PgDn</kbd></span><span>Scroll messages</span>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="settings-page" id="settingsPage-custom" data-settings-page="custom" aria-labelledby="settingsTitle-custom">
+          <h3 id="settingsTitle-custom" class="settings-page-title">Custom CSS</h3>
+          <div class="set-sec" id="setCustom">
+            <div class="set-row"><div class="lbl"><b>Custom CSS</b><small>Your own styles for the page and the standalone app. Saved in this browser and applied on every visit. If a rule makes Weave unusable, open the page with <code>?nocss</code> at the end of the address.</small></div>
+              <label class="switch"><input type="checkbox" data-setting="customCssOn" aria-label="Use custom CSS"><span class="sw"></span></label></div>
+            <div class="set-row col" data-settings-keywords="Custom CSS editor"><textarea class="set-input css-edit" id="customCssText" rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Custom CSS" placeholder=":root { --accent: #e0457b; }&#10;.msgs .row { font-size: 15px; }"></textarea>
+              <div class="css-actions"><span class="css-count" id="customCssCount"></span><button class="btn sm" id="btnCssClear" type="button">Clear</button></div></div>
+          </div>
+        </section>
+        <section class="settings-page" id="settingsPage-about" data-settings-page="about" aria-labelledby="settingsTitle-about">
+          <h3 id="settingsTitle-about" class="settings-page-title">About</h3>
+          <div class="set-sec" id="appSec" hidden>
+            <h4>Installation</h4>
+            <div class="set-row"><div class="lbl"><b>Install Weave</b><small id="installHint">Add it to your home screen or desktop. It opens in its own window, without the browser's address bar.</small></div>
+              <button class="btn sm primary" id="btnInstall" type="button" hidden>Install</button></div>
+          </div>
+          <div class="set-sec" id="aboutSec">
+            <div class="set-row col"><div class="about" id="aboutText"></div></div>
+            <div class="set-row col" id="appUpdateRow" hidden>
+              <div class="lbl"><b>App updates</b><small>Reloads Weave from this server. Your settings and saved drafts stay on this device.</small></div>
+              <div class="app-update-actions"><button class="btn sm" id="btnCheckUpdate" type="button">Check for updates</button><button class="btn sm" id="btnRefreshApp" type="button">Refresh app</button></div>
+              <div class="about" id="appUpdateStatus" role="status" aria-live="polite"></div>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   </div>
