@@ -101,6 +101,15 @@ async function main() {
         assert.equal(await appearance.evaluate(el => document.activeElement === el), true);
         await appearance.click();
         assert.equal(await dialog.locator('#darkThemes').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 2);
+        const viewport = page.viewportSize();
+        const picker = dialog.getByRole('group', { name: 'Accent color' });
+        for (const width of [320, 390, 402, 412]) {
+          await page.setViewportSize({ ...viewport, width });
+          const [label, swatches] = await Promise.all([dialog.locator('#swatchesLabel').boundingBox(), picker.boundingBox()]);
+          assert.ok(label.y + label.height <= swatches.y, width + 'px: accent swatches sit below their label');
+          assert.ok(await picker.evaluate(el => el.scrollWidth <= el.clientWidth), width + 'px: swatches wrap within the panel');
+        }
+        await page.setViewportSize(viewport);
       }
       const mode = dialog.getByRole('group', { name: 'Color mode' });
       assert.deepEqual(await mode.getByRole('button').allTextContents(), ['System', 'Light', 'Dark']);
