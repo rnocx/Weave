@@ -4,7 +4,17 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
-## Unreleased
+## 1.3.1 — 2026-12-13
+
+### Added
+- Add an optional single-row IRC-style channel titlebar in Compact density.
+  Keep the channel name, modes, network and topic inline, with the full topic
+  available on hover or tap. Toggle it under Appearance → Layout & text.
+
+### Changed
+- Reorganize Settings with a category sidebar on desktop, a full-width category
+  list with Back on phones, and search across categories. Keep the existing
+  color mode buttons, theme cards and accent swatches in Appearance.
 
 ### Fixed
 - Keep ASCII art together. Weave used to judge each line alone, so plain, blank
