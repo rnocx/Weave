@@ -183,7 +183,7 @@ const THEMES = {
 const ACCENTS = { indigo: '#6470f3', violet: '#8b5cf6', teal: '#119e9e', green: '#2f9e62', amber: '#d98a10', rose: '#e0527a', slate: '#64748b' };
 const DEFAULTS = {
   theme: 'system', darkTheme: 'weave', lightTheme: 'weave', accent: 'auto', font: 'sans', fontSize: '14', density: 'comfortable', clock: '24',
-  compactTitlebar: true, groupMessages: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
+  compactTitlebar: true, macBlockCaret: false, groupMessages: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
   notify: false, notificationSound: false, unreadOnly: false, nextActivityButton: false, warnDuplicateLinks: true, terminalKeys: false, typing: true, syncRead: true, syncCurrent: false, saveHistory: true,
   privatebinUrl: 'https://0bin.ch/', customCss: '', customCssOn: true,
   uploadBackend: PUBLIC ? 'off' : CONFIG.uploadBackend, litterboxTime: '24h', tmpfilesTime: '1h',

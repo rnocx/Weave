@@ -64,3 +64,16 @@ html.native-mac .switch {
 html.native-mac .tb-topic { cursor: default; }
 html.native-mac .topbar .tb-title .t { -webkit-user-select: none; }
 
+html.native-mac #input.mac-block-caret { caret-color: transparent; }
+html.native-mac .mac-caret-mirror,
+html.native-mac .mac-caret-overlay { position: fixed; pointer-events: none; }
+html.native-mac .mac-caret-mirror { top: 0; left: 0; visibility: hidden; }
+html.native-mac .mac-caret-overlay { z-index: 4; overflow: hidden; }
+html.native-mac .mac-caret-overlay span {
+  position: absolute; width: 1ch; background: currentColor;
+  animation: mac-caret-blink 1.1s steps(1, end) infinite;
+}
+@keyframes mac-caret-blink { 55%, to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  html.native-mac .mac-caret-overlay span { animation: none; }
+}

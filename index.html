@@ -337,6 +337,8 @@
               <div class="font-size-control"><input type="range" id="fontSize" data-setting="fontSize" min="10" max="20" step="1" value="14"><output id="fontSizeValue" for="fontSize">14 px</output></div></div>
             <div class="set-row"><div class="lbl"><b>Chat font</b></div>
               <div class="seg" data-setting="font" role="group" aria-label="Chat font"><button data-v="sans">Sans</button><button data-v="mono">Mono</button></div></div>
+            <div class="set-row" id="macBlockCaretRow" hidden><div class="lbl"><b>Block cursor</b><small id="macBlockCaretHelp">Use a blinking block in the message input.</small></div>
+              <label class="switch"><input type="checkbox" data-setting="macBlockCaret" aria-label="Block cursor" aria-describedby="macBlockCaretHelp"><span class="sw"></span></label></div>
             <div class="set-row"><div class="lbl"><b>Clock</b></div>
               <div class="seg" data-setting="clock" role="group" aria-label="Clock"><button data-v="24">24h</button><button data-v="24s">24h:ss</button><button data-v="12">12h</button></div></div>
           </div>

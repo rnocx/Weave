@@ -88,16 +88,117 @@
     if (inBar) post({ type: e.detail > 1 ? 'titlebarDoubleClick' : 'dragWindow' });
   });
 
+  function installBlockCaret(input) {
+    const mirror = document.createElement('div');
+    mirror.className = 'mac-caret-mirror';
+    mirror.setAttribute('aria-hidden', 'true');
+    const text = document.createTextNode('');
+    mirror.append(text);
+    const overlay = document.createElement('div');
+    overlay.className = 'mac-caret-overlay';
+    overlay.setAttribute('aria-hidden', 'true');
+    overlay.hidden = true;
+    const block = document.createElement('span');
+    overlay.append(block);
+    document.body.append(mirror, overlay);
+    const range = document.createRange();
+    const textStyles = ['direction', 'font-family', 'font-size', 'font-style', 'font-weight', 'font-stretch',
+      'font-kerning', 'font-variant', 'font-feature-settings', 'font-variation-settings', 'letter-spacing',
+      'line-height', 'overflow-wrap', 'padding', 'tab-size', 'text-align', 'text-indent', 'text-transform',
+      'white-space', 'word-break', 'word-spacing'];
+    let enabled = false, composing = false, frame = 0;
+
+    function hide() {
+      overlay.hidden = true;
+      input.classList.remove('mac-block-caret');
+    }
+
+    function paint() {
+      frame = 0;
+      if (!enabled || composing || document.hidden || !document.hasFocus() ||
+          document.activeElement !== input || input.selectionStart !== input.selectionEnd) {
+        hide();
+        return;
+      }
+      const { clientWidth, clientHeight, clientLeft, clientTop, scrollLeft, scrollTop, value, selectionStart } = input;
+      if (!clientWidth || !clientHeight) { hide(); return; }
+      const style = getComputedStyle(input);
+      for (const property of textStyles) mirror.style.setProperty(property, style.getPropertyValue(property));
+      mirror.style.width = clientWidth + 'px';
+      // Keep the entire value in one text node so wrapping and shaping can use
+      // the characters after the insertion point. The marker gives a final
+      // empty line, or an empty draft, a measurable caret.
+      if (text.data !== value + '\u200b') text.data = value + '\u200b';
+      range.setStart(text, selectionStart);
+      range.collapse(true);
+      const position = range.getBoundingClientRect();
+      const bounds = mirror.getBoundingClientRect();
+      const x = position.left - bounds.left - scrollLeft;
+      const y = position.top - bounds.top - scrollTop;
+      if (!position.height || x < -1 || x >= clientWidth || y >= clientHeight || y + position.height <= 0) {
+        hide();
+        return;
+      }
+      const box = input.getBoundingClientRect();
+      overlay.style.left = box.left + clientLeft + 'px';
+      overlay.style.top = box.top + clientTop + 'px';
+      overlay.style.width = clientWidth + 'px';
+      overlay.style.height = clientHeight + 'px';
+      overlay.style.fontFamily = style.fontFamily;
+      overlay.style.fontSize = style.fontSize;
+      overlay.style.color = style.color;
+      block.style.left = Math.max(0, x) + 'px';
+      block.style.top = y + 'px';
+      block.style.height = position.height + 'px';
+      overlay.hidden = false;
+      input.classList.add('mac-block-caret');
+      for (const animation of block.getAnimations()) animation.currentTime = 0;
+    }
+
+    const schedule = () => {
+      if (enabled && !frame) frame = requestAnimationFrame(paint);
+    };
+    for (const event of ['focus', 'input', 'select', 'keyup', 'click', 'scroll']) input.addEventListener(event, schedule);
+    input.addEventListener('blur', () => { composing = false; hide(); });
+    input.addEventListener('compositionstart', () => { composing = true; hide(); });
+    input.addEventListener('compositionend', () => { composing = false; schedule(); });
+    document.addEventListener('selectionchange', schedule);
+    document.addEventListener('visibilitychange', schedule);
+    window.addEventListener('focus', schedule);
+    window.addEventListener('blur', hide);
+    window.addEventListener('resize', schedule);
+    const resize = new ResizeObserver(schedule);
+    resize.observe(input);
+    resize.observe(input.closest('.composer-wrap'));
+    // History recall, completion and draft switches update the textarea and
+    // autosize it without dispatching an input event.
+    new MutationObserver(schedule).observe(input, { attributes: true, attributeFilter: ['style'] });
+
+    return on => {
+      enabled = on;
+      if (on) schedule();
+      else { hide(); text.data = ''; }
+    };
+  }
+
   // After weave.js has loaded: offer the macOS accent colour, and keep the
   // window's appearance (vibrancy, traffic lights) in step with the chosen theme.
   const finish = () => {
     // weave.js defaults the host to the page's own host, which here is "app".
     try { const h = $('#cHost'); if (h && !store.get('conn', null) && h.value === location.hostname) h.value = ''; } catch {}
     if (typeof ACCENTS === 'object') ACCENTS.system = window.__weaveMacAccent || '#007aff';
+    const blockCaretRow = $('#macBlockCaretRow');
+    let syncBlockCaret;
+    if (blockCaretRow) blockCaretRow.hidden = false;
     const sync = () => {
       let mode = null;   // follow the system
       try { if (settings.theme !== 'system') mode = effectiveMode(); } catch {}
       post({ type: 'appearance', mode });
+      if (blockCaretRow) {
+        const enabled = settings.macBlockCaret === true;
+        if (enabled && !syncBlockCaret) syncBlockCaret = installBlockCaret($('#input'));
+        syncBlockCaret?.(enabled);
+      }
     };
     if (typeof applySettings === 'function') {
       const orig = applySettings;
