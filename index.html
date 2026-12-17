@@ -182,16 +182,16 @@
     <div class="composer-wrap">
       <div id="typingBar" class="typing-bar" aria-live="polite" hidden></div>
       <div id="uploads" class="uploads" hidden></div>
-      <button id="btnNextActivity" class="pill-btn next-activity" type="button" disabled hidden>
-        <svg class="i i-sm" data-i="arrowR" aria-hidden="true"></svg>
-        <span>Next activity</span><span class="next-activity-count" aria-hidden="true">0</span>
-      </button>
       <div class="composer">
         <button id="btnAttach" class="icon-btn attach-btn" type="button" title="Upload files" hidden><svg class="i" data-i="clip"></svg></button>
         <input id="fileInput" type="file" multiple hidden>
         <span id="myNick" class="my-nick" title="Your nick"></span>
         <textarea id="input" rows="1" placeholder="Message" autocomplete="off" enterkeyhint="send"></textarea>
         <button id="btnTab" class="icon-btn tab-btn only-touch" type="button" title="Complete nick or command"><svg class="i" data-i="tab"></svg></button>
+        <button id="btnNextActivity" class="send-btn next-activity" type="button" aria-label="Next activity" title="Next activity" disabled hidden>
+          <svg class="i" data-i="arrowR" aria-hidden="true"></svg>
+          <span class="next-activity-count" aria-hidden="true"></span>
+        </button>
         <button id="btnSend" class="send-btn" type="button" title="Send (Enter)" disabled><svg class="i" data-i="send"></svg></button>
       </div>
       <div id="composerHint" class="composer-hint"></div>
@@ -356,7 +356,7 @@
           <div class="set-sec">
             <h4>Buffers</h4>
             <div class="set-row"><div class="lbl"><b>Show only unread</b><small>Keep the current buffer visible. Hides read buffers, including muted channels without unread counts. Only affects this device.</small></div><label class="switch"><input type="checkbox" data-setting="unreadOnly" aria-label="Show only unread"><span class="sw"></span></label></div>
-            <div class="set-row"><div class="lbl"><b>Next activity button</b><small>Show a shortcut above the message box to jump to the next unread buffer on small screens.</small></div><label class="switch"><input type="checkbox" data-setting="nextActivityButton" aria-label="Next activity button"><span class="sw"></span></label></div>
+            <div class="set-row"><div class="lbl"><b>Next activity button</b><small>On small screens, use the Send button’s spot to jump to the next unread buffer when the message box is empty.</small></div><label class="switch"><input type="checkbox" data-setting="nextActivityButton" aria-label="Next activity button"><span class="sw"></span></label></div>
             <div class="set-row"><div class="lbl"><b>Show member list</b></div>
               <label class="switch"><input type="checkbox" data-setting="nicklist" aria-label="Show member list"><span class="sw"></span></label></div>
             <div class="set-row"><div class="lbl"><b>Private message avatars</b><small>Show coloured initials in the buffer list. Turn off to use person outlines.</small></div>

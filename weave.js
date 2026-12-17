@@ -2001,7 +2001,7 @@ function renderSidebar() {
     next.hidden = !settings.nextActivityButton;
     next.disabled = !unread;
     const count = activity.length;
-    $('.next-activity-count', next).textContent = count;
+    $('.next-activity-count', next).textContent = count > 99 ? '99+' : count;
     next.setAttribute('aria-label', `Next activity, ${count} unread buffer${count === 1 ? '' : 's'}`);
   }
 }
