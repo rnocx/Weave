@@ -185,7 +185,7 @@ const ACCENTS = { indigo: '#6470f3', violet: '#8b5cf6', teal: '#119e9e', green: 
 const DEFAULTS = {
   theme: 'system', darkTheme: 'weave', lightTheme: 'weave', accent: 'auto', font: 'sans', fontSize: '14', density: 'comfortable', clock: '24',
   compactTitlebar: true, groupMessages: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
-  notify: false, notificationSound: false, unreadOnly: false, warnDuplicateLinks: true, terminalKeys: false, typing: true, syncRead: true, syncCurrent: false, saveHistory: true,
+  notify: false, notificationSound: false, unreadOnly: false, nextActivityButton: false, warnDuplicateLinks: true, terminalKeys: false, typing: true, syncRead: true, syncCurrent: false, saveHistory: true,
   privatebinUrl: 'https://0bin.ch/', customCss: '', customCssOn: true,
   uploadBackend: PUBLIC ? 'off' : CONFIG.uploadBackend, litterboxTime: '24h', tmpfilesTime: '1h',
   uploadUrl: PUBLIC ? '' : CONFIG.uploadUrl, uploadTime: CONFIG.uploadTime, uploadPassword: '', uploadOneTime: false, uploadAction: 'insert',
@@ -1774,10 +1774,11 @@ function cycleBuffer(dir) {
   const i = order.findIndex(b => b.id === S.active);
   activate(order[(i + dir + order.length) % order.length].id);
 }
+function otherUnreadBuffers() {
+  return [...S.buffers.values()].filter(b => !b.hidden && b.id !== S.active && (b.unread || b.mentions));
+}
 function nextActive() {
-  const all = [...S.buffers.values()].filter(b => !b.hidden && b.id !== S.active);
-  const target = all.filter(b => b.mentions).sort((a, b) => a.number - b.number)[0]
-    || all.filter(b => b.unread).sort((a, b) => a.number - b.number)[0];
+  const target = otherUnreadBuffers().sort((a, b) => Number(!a.mentions) - Number(!b.mentions) || a.number - b.number)[0];
   if (target) activate(target.id);
 }
 
@@ -1988,15 +1989,21 @@ function renderSidebar() {
   list.innerHTML = html;
   list.scrollTop = scroll;
   // With the sidebar hidden on phones, show other buffers' activity on the menu button.
-  let mention = false, unread = false;
-  for (const b of S.buffers.values()) {
-    if (b.id === S.active || b.hidden) continue;
-    if (b.mentions) mention = true; else if (b.unread) unread = true;
-  }
+  const activity = otherUnreadBuffers();
+  const mention = activity.some(b => b.mentions);
+  const unread = activity.length > 0;
   const mb = $('#btnMenu');
   mb.classList.toggle('has-mention', mention);
   mb.classList.toggle('has-unread', !mention && unread);
   mb.title = mention ? 'Buffers — new mentions' : unread ? 'Buffers — unread messages' : 'Buffers';
+  const next = $('#btnNextActivity');
+  if (next) {
+    next.hidden = !settings.nextActivityButton;
+    next.disabled = !unread;
+    const count = activity.length;
+    $('.next-activity-count', next).textContent = count;
+    next.setAttribute('aria-label', `Next activity, ${count} unread buffer${count === 1 ? '' : 's'}`);
+  }
 }
 let sidebarRaf = 0;
 function renderSidebarSoon() { if (!sidebarRaf) sidebarRaf = requestAnimationFrame(() => { sidebarRaf = 0; renderSidebar(); }); }
@@ -5791,6 +5798,7 @@ function init() {
     else if ($('#composerHint [data-palette]')) setHint('');
   });
   $('#composerHint').addEventListener('click', e => { if (e.target.closest('[data-palette]')) { setHint(''); openPalette(); } });
+  $('#btnNextActivity')?.addEventListener('click', nextActive);
   $('#btnSend').addEventListener('click', () => { submitInput(); inp.focus(); });
   // Tapping these must not blur the input, or the phone keyboard closes.
   for (const id of ['#btnSend', '#btnTab']) $(id).addEventListener('pointerdown', e => { if (document.activeElement === inp) e.preventDefault(); });

@@ -501,6 +501,7 @@ function init() {
     else if ($('#composerHint [data-palette]')) setHint('');
   });
   $('#composerHint').addEventListener('click', e => { if (e.target.closest('[data-palette]')) { setHint(''); openPalette(); } });
+  $('#btnNextActivity')?.addEventListener('click', nextActive);
   $('#btnSend').addEventListener('click', () => { submitInput(); inp.focus(); });
   // Tapping these must not blur the input, or the phone keyboard closes.
   for (const id of ['#btnSend', '#btnTab']) $(id).addEventListener('pointerdown', e => { if (document.activeElement === inp) e.preventDefault(); });

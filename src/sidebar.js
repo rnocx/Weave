@@ -51,10 +51,11 @@ function cycleBuffer(dir) {
   const i = order.findIndex(b => b.id === S.active);
   activate(order[(i + dir + order.length) % order.length].id);
 }
+function otherUnreadBuffers() {
+  return [...S.buffers.values()].filter(b => !b.hidden && b.id !== S.active && (b.unread || b.mentions));
+}
 function nextActive() {
-  const all = [...S.buffers.values()].filter(b => !b.hidden && b.id !== S.active);
-  const target = all.filter(b => b.mentions).sort((a, b) => a.number - b.number)[0]
-    || all.filter(b => b.unread).sort((a, b) => a.number - b.number)[0];
+  const target = otherUnreadBuffers().sort((a, b) => Number(!a.mentions) - Number(!b.mentions) || a.number - b.number)[0];
   if (target) activate(target.id);
 }
 
@@ -265,15 +266,21 @@ function renderSidebar() {
   list.innerHTML = html;
   list.scrollTop = scroll;
   // With the sidebar hidden on phones, show other buffers' activity on the menu button.
-  let mention = false, unread = false;
-  for (const b of S.buffers.values()) {
-    if (b.id === S.active || b.hidden) continue;
-    if (b.mentions) mention = true; else if (b.unread) unread = true;
-  }
+  const activity = otherUnreadBuffers();
+  const mention = activity.some(b => b.mentions);
+  const unread = activity.length > 0;
   const mb = $('#btnMenu');
   mb.classList.toggle('has-mention', mention);
   mb.classList.toggle('has-unread', !mention && unread);
   mb.title = mention ? 'Buffers — new mentions' : unread ? 'Buffers — unread messages' : 'Buffers';
+  const next = $('#btnNextActivity');
+  if (next) {
+    next.hidden = !settings.nextActivityButton;
+    next.disabled = !unread;
+    const count = activity.length;
+    $('.next-activity-count', next).textContent = count;
+    next.setAttribute('aria-label', `Next activity, ${count} unread buffer${count === 1 ? '' : 's'}`);
+  }
 }
 let sidebarRaf = 0;
 function renderSidebarSoon() { if (!sidebarRaf) sidebarRaf = requestAnimationFrame(() => { sidebarRaf = 0; renderSidebar(); }); }

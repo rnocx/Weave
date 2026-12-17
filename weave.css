@@ -521,6 +521,11 @@ mark.hl-q{background:color-mix(in srgb,var(--warn) 42%,transparent);color:inheri
 
 /* ── Composer ───────────────────────────────────────────────────────────── */
 .composer-wrap{position:relative;padding:0 16px 14px;flex:none;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.next-activity{display:none}
+.next-activity:disabled{opacity:.5;cursor:default}
+.next-activity .i{color:var(--accent-strong)}
+.next-activity-count{display:grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:999px;
+  background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 .composer{display:flex;align-items:flex-end;gap:8px;padding:var(--composer-pad) 6px;border-radius:12px;background:var(--bg-elev);border:1px solid var(--border-strong);
   box-shadow:var(--shadow-sm);transition:border-color .15s,box-shadow .15s}
 .composer:focus-within{border-color:color-mix(in srgb,var(--accent) 60%,var(--border-strong));box-shadow:0 0 0 3px var(--accent-soft)}
@@ -756,6 +761,7 @@ dialog.sw-dlg{margin-top:12vh}
   .otr-label{display:none}
   .otr-btn{padding:0 9px}
   .composer-wrap{padding:0 8px 8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  .next-activity{display:flex;width:max-content;min-height:44px;margin:0 0 8px auto;border-radius:8px;color:var(--text)}
   @media (display-mode:standalone){
     /* Keep a small gesture margin without lifting the whole composer by 34px. */
     .composer-wrap{padding-bottom:max(8px,calc(env(safe-area-inset-bottom) - 16px))}
