@@ -67,11 +67,18 @@ const { chromium } = require('playwright');
       nextActive();
     });
     assert.equal(await page.evaluate(() => S.active), '1', 'Alt+A skips muted activity');
-    for (const level of ['highlight', 'message', 'all', 'none']) {
+    for (const [level, icon] of [['highlight', 'at'], ['message', null], ['all', null], ['none', 'bellOff']]) {
       await page.locator('#bufList .buf[data-id="2"]').click({ button: 'right' });
       await page.locator(`.pop-i[data-act="notify"][data-lvl="${level}"]`).click();
       await page.waitForFunction(() => !S.buffers.get('2').notifyBusy);
       assert.equal(await page.evaluate(() => S.buffers.get('2').notify), level);
+      assert.equal(await page.evaluate(icon => {
+        const indicator = document.querySelector('#bufList .buf[data-id="2"] .b-muted');
+        if (!icon) return indicator === null;
+        const expected = document.createElement('span');
+        expected.innerHTML = ico(icon);
+        return indicator?.firstElementChild?.isEqualNode(expected.firstElementChild) ?? false;
+      }, icon), true, level + ' sidebar notification icon');
     }
     assert.deepEqual(await page.evaluate(() => notifyTest.calls.filter(c => c.method === 'POST').map(c => c.body)),
       ['highlight', 'message', 'all', 'none'].map(level => ({ buffer_name: 'irc.test.#room', command: '/buffer notify ' + level })));

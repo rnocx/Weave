@@ -73,6 +73,7 @@ const saveLayout = () => store.set('layout', layout);
 if (layout.notify || layout.muted) { delete layout.notify; delete layout.muted; saveLayout(); }
 const notifyLevel = b => b.notify ?? null;
 const NOTIFY_LEVELS = { all: 'All activity', message: 'Messages', highlight: 'Highlights and private messages', none: 'Mute' };
+const NOTIFY_ICONS = { highlight: 'at', none: 'bellOff' };
 const isServerBuf = b => b.lv.plugin === 'irc' && b.lv.type === 'server';
 const naturalGroupKey = b => (b.lv.plugin === 'irc' && b.lv.server ? 'irc:' + b.lv.server : 'core');
 
@@ -251,13 +252,16 @@ function renderSidebar() {
     if (col) continue;
     for (const b of g.items) {
       const lvl = notifyLevel(b);
+      const notifyIcon = NOTIFY_ICONS[lvl];
       const cls = ['buf', b.id === S.active ? 'active' : '', b.unread || b.mentions ? 'unread' : '', lvl != null && lvl !== 'all' ? 'muted' : ''].join(' ');
       const closable = b.lv.type === 'channel' || b.lv.type === 'private' || (b.lv.plugin && b.lv.plugin !== 'core' && b.lv.plugin !== 'irc');
       const confirming = S.closeConfirm?.id === b.id;
       const leaveLabel = b.lv.type === 'channel' ? 'Leave channel' : 'Close';
       const srv = g.key === 'pinned' && b.lv.server ? `<span class="b-srv">${esc(b.lv.server)}</span>` : '';
       html += `<div class="buf-row${confirming ? ' confirming' : ''}" data-group="${esc(g.key)}"><button class="${cls}" type="button" data-id="${esc(b.id)}" title="${esc(b.name)}"${draggable ? ' draggable="true"' : ''}>` +
-        `<span class="b-ico">${bufIcon(b)}</span><span class="b-name">${esc(bufLabel(b))}</span>${srv}${otrBadgeHtml(b)}${lvl != null && lvl !== 'all' ? `<span class="b-muted" title="${NOTIFY_LEVELS[lvl]}">${ico(lvl === 'none' ? 'bellOff' : 'at')}</span>` : ''}${badgeHtml(b)}</button>` +
+        `<span class="b-ico">${bufIcon(b)}</span><span class="b-name">${esc(bufLabel(b))}</span>${srv}${otrBadgeHtml(b)}` +
+        (notifyIcon ? `<span class="b-muted" title="${NOTIFY_LEVELS[lvl]}">${ico(notifyIcon)}</span>` : '') +
+        `${badgeHtml(b)}</button>` +
         (closable ? `<button class="b-close" type="button" data-close="${esc(b.id)}" title="${confirming ? 'Tap again to confirm' : leaveLabel}" aria-label="${leaveLabel} ${esc(bufLabel(b))}">` +
           (confirming ? `<span>${b.lv.type === 'channel' ? 'Leave?' : 'Close?'}</span>` : ico('x')) + `</button>` : '') +
         `</div>`;
