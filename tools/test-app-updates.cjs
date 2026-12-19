@@ -87,7 +87,7 @@ async function main() {
       assert.equal(new URL(page.url()).hash, '#keep');
       if (!unversioned) assert.ok(requests.some(url => url.includes(`weave.js?v=${nextVersion}`)), 'new version uses a fresh asset URL');
       assert.deepEqual(errors, []);
-      await page.evaluate(() => openSettings());
+      await page.evaluate(() => openSettings('about'));
       await page.locator('#appUpdateRow').scrollIntoViewIfNeeded();
       if (!unversioned) {
         fs.mkdirSync(path.join(root, 'work/app-updates'), { recursive: true });

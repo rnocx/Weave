@@ -4,6 +4,71 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
+## 1.3.1 — 2026-12-13
+
+### Added
+- Add an optional single-row IRC-style channel titlebar in Compact density.
+  Keep the channel name, modes, network and topic inline, with the full topic
+  available on hover or tap. Toggle it under Appearance → Layout & text.
+
+### Changed
+- Reorganize Settings with a category sidebar on desktop, a full-width category
+  list with Back on phones, and search across categories. Keep the existing
+  color mode buttons, theme cards and accent swatches in Appearance.
+
+### Fixed
+- Keep ASCII art together. Weave used to judge each line alone, so plain, blank
+  and box-drawing lines inside a drawing came out as ordinary chat rows with
+  gaps. It now treats a burst of lines from one nick, no more than 3 seconds
+  apart, as one piece of art when any line has block, box-drawing or braille
+  characters, or when three or more lines are mostly symbols. A sentence before
+  or after the art stays a normal message.
+- Draw art made of letters coloured like their own background, such as the pieces
+  the scroll bot plays, as colour blocks. Weave used to show it as chat text and
+  its contrast correction made the hidden letters visible.
+
+## 1.3.0 — 2026-12-12
+
+### Added
+- Add a Customization section to Settings for your own CSS. It applies as you
+  type, is saved in the browser and can be switched off. Loading the page with
+  `?nocss` skips it if a rule locks you out. The new customization guide covers
+  writing your own colour theme.
+- Show the OTR state of private chats with a lock in the header and sidebar,
+  with a menu to start or end a session, verify the person and trust their
+  fingerprint. It needs WeeChat's native `otr` plugin and its `otr` bar item on
+  a bar. Without the item Weave shows "OTR status unknown" and says what to
+  add. On a relay with no `otr` command, such as stable WeeChat 4.10, the lock
+  stays hidden. The README has the details.
+
+### Changed
+- Open a network's options with right-click or long-press on its name. The
+  + and ⋯ buttons are gone, and Join a channel moved into that menu. The
+  unread count on a network now lines up with the counts on its channels.
+- Let the sidebar get as narrow as 140px, and size the message box buttons,
+  nick label and sidebar status bar from the text size and compact layout.
+
+## 1.2.9 — 2026-12-10
+
+### Fixed
+- Show toasts just below the top bar on phones instead of at the bottom, where
+  they covered new messages. The menu button stays reachable, and the
+  reconnecting banner keeps the top slot with toasts stacked under it.
+
+## 1.2.8 — 2026-12-09
+
+### Added
+- Browse the channels on each IRC network from a channel browser, with refresh,
+  sort by name or user count, and a filter you can reset.
+
+### Fixed
+- Show toasts and the reconnecting banner at the bottom on phones, so they stop
+  covering the menu button.
+- Keep buffer notify settings in sync with WeeChat.
+- Show the WeeChat version below the application name in the sidebar.
+- Keep sidebar clicks working while buffers update live.
+- Tighten the composer spacing and keep IRC art intact.
+
 ## 1.2.7 — 2026-12-04
 
 ### Fixed

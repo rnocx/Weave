@@ -23,7 +23,7 @@ async function main() {
       lines.push(filterTest.line(6, ['irc_join'], true));
       lines.push(filterTest.line(7, ['irc_mode', 'irc_smart_filter'], true));
       lines.push(filterTest.line(8, ['irc_privmsg', 'nick_alice'], true));
-      filterTest.raw = { id: 'filters', number: 1, name: 'irc.test.#filters', short_name: '#filters', type: 'formatted',
+      filterTest.raw = { id: 'filters', number: 1, name: 'irc.test.#filters', short_name: '#filters', type: 'formatted', notify: 'all',
         local_variables: { plugin: 'irc', type: 'channel', nick: 'me' }, lines };
       const b = makeBuffer(filterTest.raw); b.lazy = false; b.hasMore = false;
       S.buffers.set(b.id, b); S.active = b.id; S.connected = true;
@@ -82,6 +82,7 @@ async function main() {
     assert.equal(await eye.getAttribute('aria-pressed'), 'true', 'the global tagging option does not change the buffer filter switch');
     assert.deepEqual(await ids(), [6, 7, 8], 'turning the option off does not unhide existing server-filtered history');
     await page.evaluate(() => openSettings());
+    await page.locator('[data-settings-nav=weechat]').click();
     await page.waitForFunction(() => !document.querySelector('#smartFilterSetting').disabled);
     assert.equal(await page.locator('#smartFilterSetting').isChecked(), false);
     await page.locator('#smartFilterSetting').locator('..').click(); await idle();

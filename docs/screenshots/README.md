@@ -3,7 +3,7 @@
 These images show the web app with sample conversations and relay details.
 They contain no real credentials or chat history.
 
-To regenerate all seven screenshots from the repository root, install Playwright
+To regenerate all eight screenshots from the repository root, install Playwright
 in a temporary directory and use the installed Google Chrome:
 
 ```sh
@@ -19,7 +19,8 @@ opens settings and drawers through their buttons.
 Desktop captures use a 1440 × 900 viewport; phone captures use 390 × 844.
 All PNGs use 2× pixel density. Dark mode uses Weave; light mode uses
 Catppuccin Latte. `settings.png` shows the Appearance section.
-`scripts.png` shows the script buffer controls.
+`scripts.png` shows the script buffer controls. `otr.png` shows an encrypted
+private chat with its menu open.
 
 Review the images after capture, especially after changing how Weave renders
 the page. The capture script fails if the page reports a JavaScript error.

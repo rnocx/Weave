@@ -85,6 +85,10 @@ const ICONS = {
   clip: '<path d="m21.4 11.1-8.9 8.9a5.5 5.5 0 0 1-7.8-7.8l8.9-8.9a3.7 3.7 0 0 1 5.2 5.2l-8.9 8.9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/>',
   upload: '<path d="M12 16V4M6.5 9.5 12 4l5.5 5.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  lockOpen: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
+  lockCheck: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M9.5 15.5l2 2 3.5-4"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>',
 };
 const ico = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 // The mark: two strands woven into a W — [path, opacity], back strand first.
@@ -179,9 +183,9 @@ const THEMES = {
 const ACCENTS = { indigo: '#6470f3', violet: '#8b5cf6', teal: '#119e9e', green: '#2f9e62', amber: '#d98a10', rose: '#e0527a', slate: '#64748b' };
 const DEFAULTS = {
   theme: 'system', darkTheme: 'weave', lightTheme: 'weave', accent: 'auto', font: 'sans', fontSize: '14', density: 'comfortable', clock: '24',
-  groupMessages: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
-  notify: false, notificationSound: false, unreadOnly: false, warnDuplicateLinks: true, terminalKeys: false, typing: true, syncRead: true, syncCurrent: false, saveHistory: true,
-  privatebinUrl: 'https://0bin.ch/',
+  compactTitlebar: true, macBlockCaret: false, groupMessages: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
+  notify: false, notificationSound: false, unreadOnly: false, nextActivityButton: false, warnDuplicateLinks: true, terminalKeys: false, typing: true, syncRead: true, syncCurrent: false, saveHistory: true,
+  privatebinUrl: 'https://0bin.ch/', customCss: '', customCssOn: true,
   uploadBackend: PUBLIC ? 'off' : CONFIG.uploadBackend, litterboxTime: '24h', tmpfilesTime: '1h',
   uploadUrl: PUBLIC ? '' : CONFIG.uploadUrl, uploadTime: CONFIG.uploadTime, uploadPassword: '', uploadOneTime: false, uploadAction: 'insert',
 };
@@ -217,7 +221,17 @@ function fitAnsiPalette(root) {
   }
 }
 
+// User stylesheet from Settings → Custom CSS. It loads last so it wins ties.
+// Open the page with ?nocss to skip it when a rule makes the UI unusable.
+const CUSTOM_CSS_MAX = 50000;
+function applyCustomCss() {
+  let el = document.getElementById('customCss');
+  if (!el) { el = document.createElement('style'); el.id = 'customCss'; document.head.appendChild(el); }
+  const skip = /[?&]nocss\b/.test(location.search);
+  el.textContent = settings.customCssOn && !skip ? String(settings.customCss || '').slice(0, CUSTOM_CSS_MAX) : '';
+}
 function applySettings({ rerender = true } = {}) {
+  applyCustomCss();
   // Note the message at the top before any setting changes the layout.
   const anchor = rerender && S.active ? captureScrollAnchor() : null;
   const root = document.documentElement;
@@ -247,6 +261,7 @@ function applySettings({ rerender = true } = {}) {
   renderSidebar();
   updateFavicon();
   if (typeof renderComposer === 'function' && $('#btnAttach')) renderComposer();
+  if (rerender) autosize();
 }
 
 function saveSettings() { store.set('settings', settings); }
@@ -290,6 +305,24 @@ function colorCss(c) {
   if (!c) return null;
   if (c.p != null) return `var(--a${c.p})`;
   return readableRgb(c.rgb);
+}
+
+// Terminal cells must keep their original colours, including dark fills.
+const ANSI_RGB = ['#000000', '#800000', '#008000', '#808000', '#000080', '#800080', '#008080', '#c0c0c0',
+  '#808080', '#ff0000', '#00ff00', '#ffff00', '#0000ff', '#ff00ff', '#00ffff', '#ffffff'];
+function terminalColorCss(c) {
+  return c.p != null ? ANSI_RGB[c.p] : `rgb(${c.rgb.join(',')})`;
+}
+
+function isAnsiArt(str) {
+  const segments = ansiSegments(str || '');
+  const text = segments.map(({ t }) => t).join('');
+  if (/[\u2580-\u259f]/.test(text) || (segments.some(({ s }) => s.bg || s.r) && / {2,}/.test(text))) return true;
+  // Letter art: each cell is a character coloured like its own background, so
+  // there are no block glyphs or spaces to spot. Mostly background-coloured
+  // text on a long line is art, and chat text with one highlighted word is not.
+  const covered = segments.reduce((n, { t, s }) => n + (s.bg || s.r ? t.length : 0), 0);
+  return text.length >= 24 && covered >= text.length * .6;
 }
 
 // Parse ANSI SGR sequences into [{t:text, s:style}] segments.
@@ -365,7 +398,7 @@ function trimUrl(u) {
   return u;
 }
 
-function linkify(text) {
+function linkify(text, media = true) {
   let html = '', last = 0, m;
   URL_RE.lastIndex = 0;
   while ((m = URL_RE.exec(text))) {
@@ -373,9 +406,11 @@ function linkify(text) {
       const url = trimUrl(m[1]);
       html += esc(text.slice(last, m.index));
       html += `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>`;
-      const kind = IMG_RE.test(url) ? 'img' : VID_RE.test(url) ? 'vid' : null;
-      if (kind && settings.media === 'auto') html += mediaHtml(url, kind);
-      else if (kind && settings.media === 'click') html += `<button class="media-btn" type="button" data-src="${esc(url)}" data-kind="${kind}">${ico('image')}${kind === 'img' ? 'Image' : 'Video'}</button>`;
+      if (media) {
+        const kind = IMG_RE.test(url) ? 'img' : VID_RE.test(url) ? 'vid' : null;
+        if (kind && settings.media === 'auto') html += mediaHtml(url, kind);
+        else if (kind && settings.media === 'click') html += `<button class="media-btn" type="button" data-src="${esc(url)}" data-kind="${kind}">${ico('image')}${kind === 'img' ? 'Image' : 'Video'}</button>`;
+      }
       last = m.index + url.length;
       URL_RE.lastIndex = last;
     } else {
@@ -392,7 +427,7 @@ function mediaHtml(url, kind) {
     : `<span class="media"><video src="${esc(url)}" controls preload="metadata"></video></span>`;
 }
 
-function renderAnsi(str, { links = true, foreground = null, foregroundNick = null, foregroundStyle = null } = {}) {
+function renderAnsi(str, { links = true, media = true, foreground = null, foregroundNick = null, foregroundStyle = null, terminal = false } = {}) {
   if (!str) return '';
   let html = '', offset = 0;
   const nickStart = foregroundNick ? stripAnsi(str).indexOf(foregroundNick) : -1;
@@ -405,15 +440,16 @@ function renderAnsi(str, { links = true, foreground = null, foregroundNick = nul
     offset += t.length;
     for (const [text, forcedColor] of parts) {
       if (!text) continue;
-      let inner = links ? linkify(text) : esc(text);
+      let inner = links ? linkify(text, media) : esc(text);
       if (foregroundNick && forcedColor) inner = `<span class="nick offline" data-nick="${esc(foregroundNick)}" title="Not in this channel">${inner}</span>`;
       const override = forcedColor && foregroundStyle;
       const attrs = override ? Object.fromEntries(['b', 'd', 'i', 'u', 'r', 's'].map(key => [key, s[key] || override[key]])) : s;
       let fg = override?.fg || s.fg, bg = override?.bg || s.bg;
       if (attrs.r) { const originalFg = fg; fg = bg || { p: 15 }; bg = originalFg || { p: 0 }; }
       const style = [], cls = [];
-      if (forcedColor || fg) style.push('color:' + (override?.r ? colorCss(fg) : forcedColor || colorCss(fg)));
-      if (bg) style.push('background:' + (bg.p != null ? `color-mix(in srgb,var(--a${bg.p}) 35%,transparent)` : colorCss(bg)), 'border-radius:3px');
+      const css = terminal ? terminalColorCss : colorCss;
+      if (forcedColor || fg) style.push('color:' + (override?.r ? css(fg) : forcedColor || css(fg)));
+      if (bg) style.push('background:' + (terminal ? terminalColorCss(bg) : colorCss(bg)));
       if (attrs.b) cls.push('a-b');
       if (attrs.d) cls.push('a-d');
       if (attrs.i) cls.push('a-i');
@@ -505,7 +541,7 @@ const S = {
   ctx: null,                  // render context for incremental appends
   awayMarker: false,
   pendingSwitch: null, restore: null, overlayPushed: false, search: null, keySeq: null, fsetSelY: null,
-  drag: null, sidebarPending: false, suppressClick: false, longPressAt: 0, closeConfirm: null, closeConfirmTimer: 0, nlDirty: false,
+  drag: null, sidebarPress: null, sidebarPending: false, suppressClick: false, longPressAt: 0, closeConfirm: null, closeConfirmTimer: 0, nlDirty: false,
   history: loadHistory(), histPos: -1, histDraft: '',
   confirmPaste: null,
   comp: null,

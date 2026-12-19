@@ -46,7 +46,7 @@ async function main() {
       if (touch) await page.locator('#btnMenu').click();
       const networks = () => page.locator('#bufList .grp[data-group^="irc:"]').evaluateAll(rows => rows.map(row => row.dataset.group));
       const channels = () => page.locator('.buf-row[data-group="irc:alpha"] .buf').evaluateAll(rows => rows.map(row => row.dataset.id));
-      const menu = key => page.locator(`[data-network-menu="irc:${key}"]`);
+      const menu = key => page.locator(`.grp-name[data-network="irc:${key}"]`);
       const contextMenu = async locator => {
         if (!touch) { await locator.dispatchEvent('contextmenu'); return; }
         const box = await locator.boundingBox();
@@ -55,10 +55,10 @@ async function main() {
         await locator.dispatchEvent('pointerup', { pointerType: 'touch' });
       };
       assert.deepEqual(await networks(), ['irc:alpha', 'irc:beta', 'irc:gamma', 'irc:delta']);
-      await menu('beta').click();
+      await contextMenu(menu('beta'));
       await page.getByRole('button', { name: 'Move network up', exact: true }).click();
       assert.deepEqual(await networks(), ['irc:beta', 'irc:alpha', 'irc:gamma', 'irc:delta']);
-      await menu('alpha').click();
+      await contextMenu(menu('alpha'));
       await page.getByRole('button', { name: 'Move network down', exact: true }).click();
       assert.deepEqual(await networks(), ['irc:beta', 'irc:gamma', 'irc:alpha', 'irc:delta']);
       if (touch) {
@@ -77,8 +77,6 @@ async function main() {
         const bounds = await second.boundingBox();
         await page.locator('.buf[data-id="2"]').dragTo(second, { targetPosition: { x: 30, y: bounds.height - 2 } });
       } else {
-        const size = await menu('alpha').boundingBox();
-        assert.ok(size.width >= 40 && size.height >= 40, 'network menu has a touch-sized target');
         await contextMenu(page.locator('.buf[data-id="2"]'));
         await page.getByRole('button', { name: 'Move down', exact: true }).click();
       }
@@ -88,7 +86,7 @@ async function main() {
       await page.getByRole('button', { name: 'Pin to top', exact: true }).click();
       assert.equal(await page.locator('#bufList .grp').first().getAttribute('data-group'), 'pinned');
       assert.deepEqual(await networks(), savedNetworks);
-      assert.equal(await page.locator('[data-network-menu="pinned"]').count(), 0);
+      assert.equal(await page.locator('.grp-name[data-network="pinned"]').count(), 0);
       if (!touch) {
         await page.locator('[data-network="irc:alpha"]').dragTo(page.locator('.grp-pinned .grp-name'));
         assert.deepEqual(await networks(), savedNetworks, 'networks cannot move into Pinned');
@@ -99,11 +97,11 @@ async function main() {
       assert.deepEqual(await channels(), ['3', '2'], 'channel order survives a reload');
       assert.deepEqual(await page.evaluate(() => orderTest.requests), [], 'reordering sends no relay commands');
       assert.deepEqual(await page.evaluate(() => [...S.buffers.values()].map(b => b.number)), [1,2,3,4,5,6,7,8,9,10]);
-      await menu('alpha').click();
+      await contextMenu(menu('alpha'));
       await page.getByRole('button', { name: 'Reset network order', exact: true }).click();
       assert.deepEqual(await networks(), ['irc:alpha', 'irc:beta', 'irc:gamma', 'irc:delta']);
       assert.deepEqual(await channels(), ['3', '2'], 'resetting networks preserves channel ordering');
-      await menu('alpha').click();
+      await contextMenu(menu('alpha'));
       await page.getByRole('button', { name: 'Reset channel order', exact: true }).click();
       assert.deepEqual(await channels(), ['2', '3']);
       await page.evaluate(() => {

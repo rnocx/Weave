@@ -41,6 +41,11 @@ Background notifications on Android are currently best-effort.
   <p><img src="docs/screenshots/scripts.png" alt="WeeChat script buffer with clickable rows and controls for loading, autoload, holds, installation, removal, and catalogue refresh"></p>
 </details>
 
+<details>
+  <summary>OTR status and menu</summary>
+  <p><img src="docs/screenshots/otr.png" alt="Private chat with an amber lock in the header, the OTR menu open, and lock icons next to encrypted chats in the sidebar"></p>
+</details>
+
 <p align="center">
   <img src="docs/screenshots/phone.png" width="260" alt="Phone layout: stacked messages and the message box">
   &nbsp;&nbsp;
@@ -67,9 +72,9 @@ Background notifications on Android are currently best-effort.
   step through them, "Only matches" filter, and "Search older" to pull more
   history from the relay
 - Pin buffers to the top and reorder networks and their channels in the sidebar.
-  On desktop, drag network headings or channel rows. On phones, use the network's
-  ⋯ menu, or long-press a channel for Move up / Move down. Network headings also
-  support right-click and long-press. Order is kept on this device; WeeChat's
+  On desktop, drag network headings or channel rows. On phones, long-press a
+  network or a channel for Move up / Move down. The network menu (right-click
+  or long-press its name) also has Join a channel and Browse channels. Order is kept on this device; WeeChat's
   buffer numbers don't change. Network menus can reset network or channel order.
 - "Mark all as read" (<kbd>Shift</kbd>+<kbd>Esc</kbd>), synced to WeeChat's hotlist
 - Clean message view: day separators, an unread marker, grouping of consecutive
@@ -126,6 +131,13 @@ Background notifications on Android are currently best-effort.
   errors, including held scripts, missing language plugins, and failed downloads.
   If downloads are disabled and `/script` won't open a buffer, run
   `/script enable`, then `/script` again.
+- **Network channel lists:** choose Browse channels from a network's menu or
+  Join popup to open its WeeChat `/list` buffer. Click or tap a row, then Join
+  channel. The toolbar also refreshes the list, resets the filter, and sorts
+  by name or user count. Each network has its own list and actions. Arrow keys
+  move the selection and Ctrl+J joins it. Enter WeeChat filters in the message
+  box, such as `n:weechat`, `t:support`, or `u:100`. Joining verifies the row
+  against the server before sending the command.
 - Read-state sync: clears WeeChat's hotlist and moves its read marker as you
   read. Optionally switches WeeChat's current buffer too
 - Typing notifications: a label above the message box names who is typing, and
@@ -133,12 +145,38 @@ Background notifications on Android are currently best-effort.
   WeeChat 5.0.0 (currently a development build) with relay typing support,
   and an IRC server that supports typing notifications. The relay API version
   alone does not indicate support. One switch in Settings turns it off
+- **Custom CSS:** Settings → Customization takes your own styles for the page and
+  the standalone app, previewed as you type and kept in this browser's storage,
+  so they come back on your next visit. A switch turns them off without losing
+  the text. If a rule makes Weave unusable, add `?nocss` to the address to load
+  the page without them, then fix or clear the CSS in Settings. See
+  [customization](docs/customization.md) for examples and how to write your own
+  colour theme.
+- **OTR status for private chats:** a lock in the header shows whether
+  WeeChat's native `otr` plugin has an encrypted session with that person. Grey
+  means plain text, amber means encrypted but unverified, green means verified,
+  and encrypted chats get a small lock in the sidebar too. The lock opens a menu
+  to start or end a session, verify the person with a question and a shared
+  secret, trust their fingerprint (it asks for a second click), and print
+  `/otr status` in the chat. WeeChat keeps the keys and does the encryption.
+  Weave only sends `/otr` commands and reads the state. OTR covers private chats
+  only, so channels get no lock. The native `otr` plugin is only in WeeChat's
+  development branch (5.0.0-dev) and not in stable 4.10.5. On a relay without
+  it, Weave hides the lock.
+  **The `otr` item must be on a WeeChat bar.** The plugin only keeps a chat's
+  state up to date while that item is shown, and the default status bar includes
+  it. If you customized `weechat.bar.status.items` and left it out, add it, for
+  example `/set weechat.bar.status.items "buffer_name+(buffer_modes)+[buffer_nicklist_count],[otr],[typing]"`
+  (keep your own items and add `[otr]`), then close and reopen the chat. Without
+  the item Weave shows "OTR status unknown" in the header rather than guess.
 - Desktop notifications for highlights and private messages; unread count in
   the page title and favicon. Notifications can be dismissed (× on in-app
   ones) and are cleared when you open their buffer
 - **Per-buffer notifications** from the buffer menu (right-click / long-press):
-  all messages, mentions only (only highlights count and notify), or mute (no
-  notifications, no counts). Kept in your browser, like pins
+  all activity, messages, highlights and private messages, or mute. These use
+  WeeChat’s per-buffer notify setting; changes here also update WeeChat. Older
+  relays poll for settings changed elsewhere every 15 seconds.
+  Previous browser-only notification preferences are discarded.
 - **Message menu** (right-click / long-press a message): reply to the sender,
   quote it, copy its text or its links
 - **File uploads** to your own [Jirafeau](https://gitlab.com/jirafeau/Jirafeau)
@@ -544,7 +582,7 @@ itself (`enable_crypt` links work).
 | <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>F</kbd> | Search this buffer (<kbd>Enter</kbd> older, <kbd>Shift</kbd>+<kbd>Enter</kbd> newer) |
 | <kbd>Shift</kbd> + <kbd>Esc</kbd> | Mark all buffers as read |
 | <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | Move the current buffer up / down in the sidebar |
-| Right-click a buffer | Buffer menu: pin, move, mark as read, notifications (all / mentions only / mute), leave (long-press on touch screens) |
+| Right-click a buffer | Buffer menu: pin, move, mark as read, WeeChat notifications (all / message / highlight / none), leave (long-press on touch screens) |
 | Right-click a message | Message menu: reply, quote, copy text, copy links (long-press on touch screens) |
 | In `/fset`, `/script`… | The buffer's own WeeChat keys (e.g. <kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>Alt</kbd>+<kbd>Space</kbd> toggle, <kbd>Alt</kbd>+<kbd>Enter</kbd> edit, <kbd>Alt</kbd>+<kbd>F</kbd> <kbd>Alt</kbd>+<kbd>R</kbd> reset) |
 | <kbd>Alt</kbd> + <kbd>1</kbd>…<kbd>0</kbd> | Buffer by number |
@@ -633,7 +671,7 @@ Undo with `sudo tailscale serve --https=8443 off`.
 
 Settings (including an upload password, if set), recent upload links with
 their delete codes, the last connection (host, port, TLS), input history and
-the sidebar layout (pins, order, per-buffer notification levels) are kept in
+the sidebar layout (pins and order) are kept in
 `localStorage`. The password is stored only if you tick **Remember password**:
 unencrypted in a browser, and in the Keychain in the Mac app. Input lines that look like secrets (NickServ/ChanServ
 commands, `/secure`, `/oper`, channel keys, password options) are never saved

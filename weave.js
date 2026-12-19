@@ -86,6 +86,10 @@ const ICONS = {
   clip: '<path d="m21.4 11.1-8.9 8.9a5.5 5.5 0 0 1-7.8-7.8l8.9-8.9a3.7 3.7 0 0 1 5.2 5.2l-8.9 8.9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/>',
   upload: '<path d="M12 16V4M6.5 9.5 12 4l5.5 5.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  lockOpen: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
+  lockCheck: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M9.5 15.5l2 2 3.5-4"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>',
 };
 const ico = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 // The mark: two strands woven into a W — [path, opacity], back strand first.
@@ -180,9 +184,9 @@ const THEMES = {
 const ACCENTS = { indigo: '#6470f3', violet: '#8b5cf6', teal: '#119e9e', green: '#2f9e62', amber: '#d98a10', rose: '#e0527a', slate: '#64748b' };
 const DEFAULTS = {
   theme: 'system', darkTheme: 'weave', lightTheme: 'weave', accent: 'auto', font: 'sans', fontSize: '14', density: 'comfortable', clock: '24',
-  groupMessages: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
-  notify: false, notificationSound: false, unreadOnly: false, warnDuplicateLinks: true, terminalKeys: false, typing: true, syncRead: true, syncCurrent: false, saveHistory: true,
-  privatebinUrl: 'https://0bin.ch/',
+  compactTitlebar: true, macBlockCaret: false, groupMessages: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
+  notify: false, notificationSound: false, unreadOnly: false, nextActivityButton: false, warnDuplicateLinks: true, terminalKeys: false, typing: true, syncRead: true, syncCurrent: false, saveHistory: true,
+  privatebinUrl: 'https://0bin.ch/', customCss: '', customCssOn: true,
   uploadBackend: PUBLIC ? 'off' : CONFIG.uploadBackend, litterboxTime: '24h', tmpfilesTime: '1h',
   uploadUrl: PUBLIC ? '' : CONFIG.uploadUrl, uploadTime: CONFIG.uploadTime, uploadPassword: '', uploadOneTime: false, uploadAction: 'insert',
 };
@@ -218,7 +222,17 @@ function fitAnsiPalette(root) {
   }
 }
 
+// User stylesheet from Settings → Custom CSS. It loads last so it wins ties.
+// Open the page with ?nocss to skip it when a rule makes the UI unusable.
+const CUSTOM_CSS_MAX = 50000;
+function applyCustomCss() {
+  let el = document.getElementById('customCss');
+  if (!el) { el = document.createElement('style'); el.id = 'customCss'; document.head.appendChild(el); }
+  const skip = /[?&]nocss\b/.test(location.search);
+  el.textContent = settings.customCssOn && !skip ? String(settings.customCss || '').slice(0, CUSTOM_CSS_MAX) : '';
+}
 function applySettings({ rerender = true } = {}) {
+  applyCustomCss();
   // Note the message at the top before any setting changes the layout.
   const anchor = rerender && S.active ? captureScrollAnchor() : null;
   const root = document.documentElement;
@@ -248,6 +262,7 @@ function applySettings({ rerender = true } = {}) {
   renderSidebar();
   updateFavicon();
   if (typeof renderComposer === 'function' && $('#btnAttach')) renderComposer();
+  if (rerender) autosize();
 }
 
 function saveSettings() { store.set('settings', settings); }
@@ -291,6 +306,24 @@ function colorCss(c) {
   if (!c) return null;
   if (c.p != null) return `var(--a${c.p})`;
   return readableRgb(c.rgb);
+}
+
+// Terminal cells must keep their original colours, including dark fills.
+const ANSI_RGB = ['#000000', '#800000', '#008000', '#808000', '#000080', '#800080', '#008080', '#c0c0c0',
+  '#808080', '#ff0000', '#00ff00', '#ffff00', '#0000ff', '#ff00ff', '#00ffff', '#ffffff'];
+function terminalColorCss(c) {
+  return c.p != null ? ANSI_RGB[c.p] : `rgb(${c.rgb.join(',')})`;
+}
+
+function isAnsiArt(str) {
+  const segments = ansiSegments(str || '');
+  const text = segments.map(({ t }) => t).join('');
+  if (/[\u2580-\u259f]/.test(text) || (segments.some(({ s }) => s.bg || s.r) && / {2,}/.test(text))) return true;
+  // Letter art: each cell is a character coloured like its own background, so
+  // there are no block glyphs or spaces to spot. Mostly background-coloured
+  // text on a long line is art, and chat text with one highlighted word is not.
+  const covered = segments.reduce((n, { t, s }) => n + (s.bg || s.r ? t.length : 0), 0);
+  return text.length >= 24 && covered >= text.length * .6;
 }
 
 // Parse ANSI SGR sequences into [{t:text, s:style}] segments.
@@ -366,7 +399,7 @@ function trimUrl(u) {
   return u;
 }
 
-function linkify(text) {
+function linkify(text, media = true) {
   let html = '', last = 0, m;
   URL_RE.lastIndex = 0;
   while ((m = URL_RE.exec(text))) {
@@ -374,9 +407,11 @@ function linkify(text) {
       const url = trimUrl(m[1]);
       html += esc(text.slice(last, m.index));
       html += `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>`;
-      const kind = IMG_RE.test(url) ? 'img' : VID_RE.test(url) ? 'vid' : null;
-      if (kind && settings.media === 'auto') html += mediaHtml(url, kind);
-      else if (kind && settings.media === 'click') html += `<button class="media-btn" type="button" data-src="${esc(url)}" data-kind="${kind}">${ico('image')}${kind === 'img' ? 'Image' : 'Video'}</button>`;
+      if (media) {
+        const kind = IMG_RE.test(url) ? 'img' : VID_RE.test(url) ? 'vid' : null;
+        if (kind && settings.media === 'auto') html += mediaHtml(url, kind);
+        else if (kind && settings.media === 'click') html += `<button class="media-btn" type="button" data-src="${esc(url)}" data-kind="${kind}">${ico('image')}${kind === 'img' ? 'Image' : 'Video'}</button>`;
+      }
       last = m.index + url.length;
       URL_RE.lastIndex = last;
     } else {
@@ -393,7 +428,7 @@ function mediaHtml(url, kind) {
     : `<span class="media"><video src="${esc(url)}" controls preload="metadata"></video></span>`;
 }
 
-function renderAnsi(str, { links = true, foreground = null, foregroundNick = null, foregroundStyle = null } = {}) {
+function renderAnsi(str, { links = true, media = true, foreground = null, foregroundNick = null, foregroundStyle = null, terminal = false } = {}) {
   if (!str) return '';
   let html = '', offset = 0;
   const nickStart = foregroundNick ? stripAnsi(str).indexOf(foregroundNick) : -1;
@@ -406,15 +441,16 @@ function renderAnsi(str, { links = true, foreground = null, foregroundNick = nul
     offset += t.length;
     for (const [text, forcedColor] of parts) {
       if (!text) continue;
-      let inner = links ? linkify(text) : esc(text);
+      let inner = links ? linkify(text, media) : esc(text);
       if (foregroundNick && forcedColor) inner = `<span class="nick offline" data-nick="${esc(foregroundNick)}" title="Not in this channel">${inner}</span>`;
       const override = forcedColor && foregroundStyle;
       const attrs = override ? Object.fromEntries(['b', 'd', 'i', 'u', 'r', 's'].map(key => [key, s[key] || override[key]])) : s;
       let fg = override?.fg || s.fg, bg = override?.bg || s.bg;
       if (attrs.r) { const originalFg = fg; fg = bg || { p: 15 }; bg = originalFg || { p: 0 }; }
       const style = [], cls = [];
-      if (forcedColor || fg) style.push('color:' + (override?.r ? colorCss(fg) : forcedColor || colorCss(fg)));
-      if (bg) style.push('background:' + (bg.p != null ? `color-mix(in srgb,var(--a${bg.p}) 35%,transparent)` : colorCss(bg)), 'border-radius:3px');
+      const css = terminal ? terminalColorCss : colorCss;
+      if (forcedColor || fg) style.push('color:' + (override?.r ? css(fg) : forcedColor || css(fg)));
+      if (bg) style.push('background:' + (terminal ? terminalColorCss(bg) : colorCss(bg)));
       if (attrs.b) cls.push('a-b');
       if (attrs.d) cls.push('a-d');
       if (attrs.i) cls.push('a-i');
@@ -506,7 +542,7 @@ const S = {
   ctx: null,                  // render context for incremental appends
   awayMarker: false,
   pendingSwitch: null, restore: null, overlayPushed: false, search: null, keySeq: null, fsetSelY: null,
-  drag: null, sidebarPending: false, suppressClick: false, longPressAt: 0, closeConfirm: null, closeConfirmTimer: 0, nlDirty: false,
+  drag: null, sidebarPress: null, sidebarPending: false, suppressClick: false, longPressAt: 0, closeConfirm: null, closeConfirmTimer: 0, nlDirty: false,
   history: loadHistory(), histPos: -1, histDraft: '',
   confirmPaste: null,
   comp: null,
@@ -1020,6 +1056,7 @@ function onConnected() {
   resetNickStyle();
   S.smartFilterTimer = setInterval(refreshFilterState, 15000);
   S.cmdNames = null;   // the relay's command list (palette), fetched again on first use
+  S.otrPlugin = null; S.otrProbing = false;   // whether the relay's WeeChat has the otr plugin
   const cfg = S.cfg;
   const saved = { host: cfg.host, port: cfg.port, tls: cfg.tls, path: cfg.path, auth: cfg.auth, totpEnabled: !!cfg.totpEnabled, remember: cfg.remember, auto: cfg.totpEnabled ? false : cfg.auto };
   if (!nativeSecrets) { if (cfg.remember) saved.password = cfg.password; }
@@ -1051,6 +1088,7 @@ function makeBuffer(raw, prev) {
   const id = String(raw.id);
   const b = {
     id, lines: [], nicks: new Map(), nickNames: null, nicksLoaded: false, unread: 0, mentions: 0,
+    notify: null, notifyDirect: false, activityCounts: [0, 0, 0, 0],
     lastReadId: null, firstLineUnread: false, linesCount: null, linesFiltered: null,
     draft: '', filterBusy: false, filterEnabled: null, filterReadPromise: null, filterRefreshNeeded: false, filterRefreshPromise: null,
     fetched: 0, hasMore: false, loadingMore: false, renderCount: RENDER_WINDOW, renderStart: 0,
@@ -1081,6 +1119,13 @@ function updateBufferFields(b, raw) {
     if (raw[k] !== undefined) b[k] = raw[k];
   }
   b.lv = b.local_variables || {};
+  if (Object.hasOwn(NOTIFY_LEVELS, raw.notify)) {
+    b.notifyDirect = true;
+    applyNotifyLevel(b, raw.notify);
+  } else if (!b.notifyDirect && raw.local_variables?.weave_notify_state) {
+    const match = raw.local_variables.weave_notify_state.match(/^[a-z0-9]+:([0-3])$/);
+    if (match) applyNotifyLevel(b, ['none', 'highlight', 'message', 'all'][+match[1]]);
+  }
   if (Number.isInteger(raw.lines_count) && raw.lines_count >= 0) b.linesCount = raw.lines_count;
   if (Number.isInteger(raw.lines_filtered) && raw.lines_filtered >= 0) b.linesFiltered = raw.lines_filtered;
 }
@@ -1162,19 +1207,72 @@ function onBuffersLoaded(list) {
   // After a WeeChat restart the previous buffer may only reappear once IRC
   // rejoins — go back to it then, unless the user has moved on.
   S.restore = wanted && target?.name !== wanted ? { name: wanted, from: S.active, until: Date.now() + 60000 } : null;
+  refreshNotifyLevels();
 }
 
 function applyHotlist(list) {
+  for (const b of S.buffers.values()) b.activityCounts = [0, 0, 0, 0];
   for (const h of list) {
     const b = S.buffers.get(String(h.buffer_id));
     if (!b || b.id === S.active) continue;
-    const [, msg = 0, priv = 0, hl = 0] = h.count || [];
-    const lvl = notifyLevel(b);
-    b.unread = lvl === 'none' ? 0 : lvl === 'mentions' ? priv + hl : msg + priv + hl;
-    b.mentions = lvl === 'none' ? 0 : priv + hl;
+    b.activityCounts = Array.from({ length: 4 }, (_, i) => h.count?.[i] || 0);
   }
+  for (const b of S.buffers.values()) updateActivityCounts(b);
   renderSidebar();
   updateTitle();
+}
+
+function updateActivityCounts(b) {
+  const lvl = notifyLevel(b), counts = b.activityCounts;
+  if (lvl != null) {
+    const minimum = { none: 4, highlight: 2, message: 1, all: 0 }[lvl];
+    for (let i = 0; i < minimum; i++) counts[i] = 0;
+  }
+  b.unread = lvl == null ? 0 : counts.reduce((sum, n) => sum + n, 0);
+  b.mentions = lvl == null ? 0 : counts[2] + counts[3];
+}
+
+function applyNotifyLevel(b, lvl) {
+  if (b.notify === lvl) return;
+  b.notify = lvl;
+  updateActivityCounts(b);
+  if (lvl === 'none') closeNotifications(b);
+}
+
+// Before WeeChat 5.0 buffer JSON has no notify field or change event. Read
+// the real hdata value through /eval, without printing into any buffer. One
+// snapshot command covers all buffers; repeat on the existing refresh timer.
+let notifyRead = null;
+async function refreshNotifyLevels(force = false) {
+  if (!S.connected || ![...S.buffers.values()].some(b => !b.notifyDirect)) return;
+  if (notifyRead) {
+    await notifyRead;
+    if (force) return refreshNotifyLevels();
+    return;
+  }
+  const ws = S.ws, core = S.buffers.values().next().value;
+  const token = Date.now().toString(36) + Math.random().toString(36).slice(2);
+  const read = (async () => {
+    try {
+      await request('POST', '/api/input', { buffer_name: core.name,
+        command: '/allbuf /eval /buffer set localvar_set_weave_notify_state ' + token + ':${buffer.notify}' });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      if (ws !== S.ws || !S.connected) return;
+      const r = await request('GET', '/api/buffers?lines=0&nicks=false');
+      if (ws !== S.ws || !S.connected) return;
+      for (const raw of r.body || []) {
+        const b = S.buffers.get(String(raw.id));
+        if (!b || b.notifyDirect) continue;
+        const value = raw.local_variables?.weave_notify_state;
+        if (value?.startsWith(token + ':') && /^[0-3]$/.test(value.slice(token.length + 1))) {
+          applyNotifyLevel(b, ['none', 'highlight', 'message', 'all'][+value.slice(token.length + 1)]);
+        }
+      }
+      renderSidebar(); updateTitle();
+    } catch { /* Leave unknown values unknown; retry on the next refresh. */ }
+  })();
+  notifyRead = read;
+  try { await read; } finally { if (notifyRead === read) notifyRead = null; }
 }
 
 function isVisibleLine(b, l) {
@@ -1275,7 +1373,9 @@ function refreshBufferFilterHistory(b) {
 }
 
 function refreshFilterState() {
-  if (!S.connected || document.hidden) return;
+  if (!S.connected) return;
+  refreshNotifyLevels();
+  if (document.hidden) return;
   readNickStyle().catch(() => {});
   if (S.smartFilterLegacy && !S.smartFilterBusy) readSmartFilter().catch(() => {});
   const b = activeBuf();
@@ -1404,6 +1504,7 @@ function handleEvent(msg) {
       if (!body) return;
       const b = makeBuffer(body);
       S.buffers.set(b.id, b);
+      refreshNotifyLevels(true);
       renderSidebar();
       maybeAutoSwitch(b);
       if (!S.active) activate(b.id);
@@ -1427,13 +1528,17 @@ function handleEvent(msg) {
     case 'buffer_type_changed': case 'buffer_moved': case 'buffer_merged': case 'buffer_unmerged':
     case 'buffer_hidden': case 'buffer_unhidden': case 'buffer_renamed': case 'buffer_title_changed':
     case 'buffer_localvar_added': case 'buffer_localvar_changed': case 'buffer_localvar_removed':
-    case 'buffer_time_for_each_line_changed': case 'buffer_prefix_for_each_line_changed': {
+    case 'buffer_time_for_each_line_changed': case 'buffer_prefix_for_each_line_changed':
+    case 'buffer_notify_changed': {
       const b = S.buffers.get(bid || String(body?.id));
       if (!b || !body) return;
       const oldScriptView = isScriptBuffer(b) ? [b.title, b.lv.filter] : null;
+      const oldChannelView = isChannelList(b) ? [b.title, b.lv.filter, b.lv.server] : null;
       updateBufferFields(b, body);
       if (oldScriptView && (b.title !== oldScriptView[0] || b.lv.filter !== oldScriptView[1])) b.scriptSelY = null;
+      if (oldChannelView && (b.title !== oldChannelView[0] || b.lv.filter !== oldChannelView[1] || b.lv.server !== oldChannelView[2])) b.channelSelY = null;
       renderSidebar();
+      updateTitle();
       if (b.id === S.active) { renderHeader(); renderComposer(); }
       break;
     }
@@ -1442,6 +1547,7 @@ function handleEvent(msg) {
       if (!b) return;
       updateBufferFields(b, body || {});
       b.lines = []; b.hasMore = false; b.fetched = 0; b.scriptSelY = null;
+      b.channelSelY = null;
       b.lastReadId = null; b.firstLineUnread = false;
       if (b.id === S.active) renderMessages();
       break;
@@ -1472,6 +1578,7 @@ function handleEvent(msg) {
       if (b.linesCount != null) b.linesCount = Math.max(0, b.linesCount - 1);
       if (b.linesFiltered != null && removed.displayed === false) b.linesFiltered = Math.max(0, b.linesFiltered - 1);
       if (b.scriptSelY === removed.y) b.scriptSelY = null;
+      if (b.channelSelY === removed.y) b.channelSelY = null;
       if (b.id === S.active) {
         if (b.lv.plugin === 'fset' && S.fsetSelY === removed.y) S.fsetSelY = null;
         if (S.search) { refreshSearchHits(b); updateSearchUI(); }
@@ -1573,10 +1680,11 @@ function onLineAdded(bid, line) {
   const tags = line.tags || [];
   const self = tags.includes('self_msg');
   const lvl = notifyLevel(b);
-  const mention = visible && !self && lvl !== 'none' && (line.highlight || line.notify_level === 2);
-  if (!seen && visible && !self && lvl !== 'none') {
-    if ((line.notify_level >= 1 || line.highlight) && (lvl === 'all' || mention)) b.unread++;
-    if (mention) b.mentions++;
+  const priority = line.highlight && line.notify_level >= 0 ? 3 : line.notify_level;
+  const mention = visible && !self && lvl != null && lvl !== 'none' && priority >= 2;
+  if (!seen && visible && !self && Number.isInteger(priority) && priority >= 0 && priority <= 3) {
+    b.activityCounts[priority]++;
+    updateActivityCounts(b);
     renderSidebarSoon();
     updateTitle();
   }
@@ -1600,6 +1708,7 @@ function noteSwitchIntent(buf, text) {
   S.pendingSwitch = { name: target.toLowerCase(), server, until: Date.now() + 15000 };
 }
 function maybeAutoSwitch(b) {
+  if (maybeOpenChannelList(b)) return;
   const r = S.restore;
   if (r && b.name === r.name) {
     S.restore = null;
@@ -1645,7 +1754,7 @@ function activate(id, { force = false } = {}) {
   S.active = id;
   b.renderCount = RENDER_WINDOW;
   store.set('lastBuffer', b.name);
-  b.unread = 0; b.mentions = 0;
+  markRead(b);
   closeNotifications(b);
   S.comp = null;
   cancelPasteConfirm();
@@ -1679,10 +1788,11 @@ function cycleBuffer(dir) {
   const i = order.findIndex(b => b.id === S.active);
   activate(order[(i + dir + order.length) % order.length].id);
 }
+function otherUnreadBuffers() {
+  return [...S.buffers.values()].filter(b => !b.hidden && b.id !== S.active && (b.unread || b.mentions));
+}
 function nextActive() {
-  const all = [...S.buffers.values()].filter(b => !b.hidden && b.id !== S.active);
-  const target = all.filter(b => b.mentions).sort((a, b) => a.number - b.number)[0]
-    || all.filter(b => b.unread).sort((a, b) => a.number - b.number)[0];
+  const target = otherUnreadBuffers().sort((a, b) => Number(!a.mentions) - Number(!b.mentions) || a.number - b.number)[0];
   if (target) activate(target.id);
 }
 
@@ -1694,13 +1804,13 @@ const isCollapsed = key => collapsed.has(key);
 
 // Sidebar layout (#24), kept in this browser only — WeeChat's own buffer
 // numbers are untouched. Buffers are referenced by their full name.
-const layout = Object.assign({ pinned: [], networks: [], order: {}, notify: {} }, store.get('layout', {}));
+const layout = Object.assign({ pinned: [], networks: [], order: {} }, store.get('layout', {}));
 const saveLayout = () => store.set('layout', layout);
-// Per-buffer notifications: 'all' (default), 'mentions' (only highlights and
-// private messages count and notify) or 'none' (muted: silent, no counts).
-if (layout.muted) { for (const n of layout.muted) layout.notify[n] = 'none'; delete layout.muted; saveLayout(); }
-const notifyLevel = b => layout.notify[b.name] || 'all';
-const NOTIFY_LEVELS = { all: 'All messages', mentions: 'Mentions only', none: 'Mute' };
+// Old browser preferences must never overwrite WeeChat's configuration.
+if (layout.notify || layout.muted) { delete layout.notify; delete layout.muted; saveLayout(); }
+const notifyLevel = b => b.notify ?? null;
+const NOTIFY_LEVELS = { all: 'All activity', message: 'Messages', highlight: 'Highlights and private messages', none: 'Mute' };
+const NOTIFY_ICONS = { highlight: 'at', none: 'bellOff' };
 const isServerBuf = b => b.lv.plugin === 'irc' && b.lv.type === 'server';
 const naturalGroupKey = b => (b.lv.plugin === 'irc' && b.lv.server ? 'irc:' + b.lv.server : 'core');
 
@@ -1750,14 +1860,28 @@ function togglePin(b) {
   saveLayout();
   renderSidebar();
 }
-function setNotifyLevel(b, lvl) {
-  if (lvl === notifyLevel(b)) return;
-  if (lvl === 'all') delete layout.notify[b.name]; else layout.notify[b.name] = lvl;
-  if (lvl === 'none') { b.unread = 0; b.mentions = 0; closeNotifications(b); }
-  else if (lvl === 'mentions') b.unread = b.mentions;
-  saveLayout();
-  renderSidebar(); updateTitle();
-  toast(lvl === 'none' ? `Muted ${bufLabel(b)}` : lvl === 'mentions' ? `${bufLabel(b)}: mentions only` : `${bufLabel(b)}: all messages`);
+async function setNotifyLevel(b, lvl) {
+  if (!S.connected || b.notifyBusy || !Object.hasOwn(NOTIFY_LEVELS, lvl) || lvl === notifyLevel(b)) return;
+  const ws = S.ws;
+  b.notifyBusy = true;
+  try {
+    await request('POST', '/api/input', { buffer_name: b.name, command: '/buffer notify ' + lvl });
+    if (ws !== S.ws || !S.connected || S.buffers.get(b.id) !== b) return;
+    // Verify the server value: successful input delivery need not mean that
+    // WeeChat accepted the command. Older relays omit notify from buffer JSON.
+    const r = await request('GET', `/api/buffers/${b.id}?lines=0&nicks=false`);
+    if (ws !== S.ws || !S.connected || S.buffers.get(b.id) !== b) return;
+    updateBufferFields(b, r.body || {});
+    if (!Object.hasOwn(NOTIFY_LEVELS, r.body?.notify)) await refreshNotifyLevels(true);
+    if (ws !== S.ws || !S.connected || S.buffers.get(b.id) !== b) return;
+    if (notifyLevel(b) !== lvl) throw new Error('WeeChat did not confirm the notification setting');
+    toast(`${bufLabel(b)}: ${NOTIFY_LEVELS[lvl].toLowerCase()}`);
+  } catch (e) {
+    if (ws === S.ws) toast(e.message || 'Could not change WeeChat notifications', { error: true });
+  } finally {
+    b.notifyBusy = false;
+    renderSidebar(); updateTitle();
+  }
 }
 function moveBuffer(b, dir) {
   if (b && isServerBuf(b)) { moveNetwork(naturalGroupKey(b), dir); return; }
@@ -1788,6 +1912,7 @@ function moveNetwork(key, dir) {
 
 /* ─── Mark as read (#22) ───────────────────────────────────────────────── */
 function markRead(b) {
+  b.activityCounts = [0, 0, 0, 0];
   b.unread = 0; b.mentions = 0;
   const last = b.lines[b.lines.length - 1];
   if (last && b.id !== S.active) { b.lastReadId = last.id; b.firstLineUnread = false; }
@@ -1799,7 +1924,10 @@ function markBufferRead(b) {
 }
 function markAllRead() {
   let n = 0;
-  for (const b of S.buffers.values()) if (b.unread || b.mentions) { markRead(b); n++; }
+  for (const b of S.buffers.values()) {
+    if (b.unread || b.mentions) n++;
+    markRead(b);
+  }
   renderSidebar(); updateTitle();
   // Two commands cover every buffer: clear WeeChat's hotlist and move all read markers.
   if (settings.syncRead && S.connected) {
@@ -1831,7 +1959,10 @@ function badgeHtml(b) {
 function renderSidebar() {
   const list = $('#bufList');
   if (!list) return;
-  if (S.drag) { S.sidebarPending = true; return; }   // don't rebuild under an active drag
+  // Replacing a pressed button cancels its click in WKWebView. Keep the
+  // target connected until the pointer gesture (including click) finishes.
+  if (S.drag || S.sidebarPress) { S.sidebarPending = true; return; }
+  S.sidebarPending = false;
   const scroll = list.scrollTop;
   let html = '';
   const visible = b => !settings.unreadOnly || b.id === S.active || b.unread || b.mentions;
@@ -1853,20 +1984,21 @@ function renderSidebar() {
         `<button class="grp-toggle" type="button" data-toggle="${esc(g.key)}" title="${col ? 'Expand' : 'Collapse'}">${ico('chev')}</button>` +
         `<button class="${cls}" type="button" ${g.key.startsWith('irc:') ? `data-network="${esc(g.key)}"${draggable ? ' draggable="true"' : ''} title="${draggable ? 'Drag to reorder network; right-click for options' : 'Long-press for network options'}"` : ''} ${s ? `data-id="${esc(s.id)}"` : `data-toggle="${esc(g.key)}"`}>${g.key === 'pinned' ? ico('pin', 'i-sm') : ''}<span>${esc(g.label)}</span></button>` +
         (gm ? `<span class="badge">${gm}</span>` : gu && col ? `<span class="badge soft">${gu}</span>` : '') +
-        (s ? `<button class="icon-btn grp-add" type="button" data-join="${esc(s.id)}" title="Join a channel">${ico('plus', 'i-sm')}</button>` : '') +
-        (g.key.startsWith('irc:') ? `<button class="icon-btn grp-menu" type="button" data-network-menu="${esc(g.key)}" aria-label="Network options for ${esc(g.label)}" title="Network options">${ico('more', 'i-sm')}</button>` : '') +
         `</div>`;
     }
     if (col) continue;
     for (const b of g.items) {
       const lvl = notifyLevel(b);
-      const cls = ['buf', b.id === S.active ? 'active' : '', b.unread || b.mentions ? 'unread' : '', lvl !== 'all' ? 'muted' : ''].join(' ');
+      const notifyIcon = NOTIFY_ICONS[lvl];
+      const cls = ['buf', b.id === S.active ? 'active' : '', b.unread || b.mentions ? 'unread' : '', lvl != null && lvl !== 'all' ? 'muted' : ''].join(' ');
       const closable = b.lv.type === 'channel' || b.lv.type === 'private' || (b.lv.plugin && b.lv.plugin !== 'core' && b.lv.plugin !== 'irc');
       const confirming = S.closeConfirm?.id === b.id;
       const leaveLabel = b.lv.type === 'channel' ? 'Leave channel' : 'Close';
       const srv = g.key === 'pinned' && b.lv.server ? `<span class="b-srv">${esc(b.lv.server)}</span>` : '';
       html += `<div class="buf-row${confirming ? ' confirming' : ''}" data-group="${esc(g.key)}"><button class="${cls}" type="button" data-id="${esc(b.id)}" title="${esc(b.name)}"${draggable ? ' draggable="true"' : ''}>` +
-        `<span class="b-ico">${bufIcon(b)}</span><span class="b-name">${esc(bufLabel(b))}</span>${srv}${lvl !== 'all' ? `<span class="b-muted" title="${NOTIFY_LEVELS[lvl]}">${ico(lvl === 'none' ? 'bellOff' : 'at')}</span>` : ''}${badgeHtml(b)}</button>` +
+        `<span class="b-ico">${bufIcon(b)}</span><span class="b-name">${esc(bufLabel(b))}</span>${srv}${otrBadgeHtml(b)}` +
+        (notifyIcon ? `<span class="b-muted" title="${NOTIFY_LEVELS[lvl]}">${ico(notifyIcon)}</span>` : '') +
+        `${badgeHtml(b)}</button>` +
         (closable ? `<button class="b-close" type="button" data-close="${esc(b.id)}" title="${confirming ? 'Tap again to confirm' : leaveLabel}" aria-label="${leaveLabel} ${esc(bufLabel(b))}">` +
           (confirming ? `<span>${b.lv.type === 'channel' ? 'Leave?' : 'Close?'}</span>` : ico('x')) + `</button>` : '') +
         `</div>`;
@@ -1875,15 +2007,21 @@ function renderSidebar() {
   list.innerHTML = html;
   list.scrollTop = scroll;
   // With the sidebar hidden on phones, show other buffers' activity on the menu button.
-  let mention = false, unread = false;
-  for (const b of S.buffers.values()) {
-    if (b.id === S.active || b.hidden) continue;
-    if (b.mentions) mention = true; else if (b.unread) unread = true;
-  }
+  const activity = otherUnreadBuffers();
+  const mention = activity.some(b => b.mentions);
+  const unread = activity.length > 0;
   const mb = $('#btnMenu');
   mb.classList.toggle('has-mention', mention);
   mb.classList.toggle('has-unread', !mention && unread);
   mb.title = mention ? 'Buffers — new mentions' : unread ? 'Buffers — unread messages' : 'Buffers';
+  const next = $('#btnNextActivity');
+  if (next) {
+    next.hidden = !settings.nextActivityButton;
+    next.disabled = !unread;
+    const count = activity.length;
+    $('.next-activity-count', next).textContent = count > 99 ? '99+' : count;
+    next.setAttribute('aria-label', `Next activity, ${count} unread buffer${count === 1 ? '' : 's'}`);
+  }
 }
 let sidebarRaf = 0;
 function renderSidebarSoon() { if (!sidebarRaf) sidebarRaf = requestAnimationFrame(() => { sidebarRaf = 0; renderSidebar(); }); }
@@ -1893,17 +2031,24 @@ function activeBuf() { return S.buffers.get(S.active); }
 
 function renderHeader() {
   renderOperatorControl();
+  renderOtrControl();
   const b = activeBuf();
   const t = $('#tbTitle'), topic = $('#tbTopic');
+  const compact = settings.density === 'compact' && settings.compactTitlebar && b?.lv.type === 'channel';
+  t.closest('.topbar').classList.toggle('compact-channel', compact);
+  topic.title = compact ? '' : 'Click to expand';
   if (!b) { t.innerHTML = ''; topic.innerHTML = ''; return; }
   const lv = b.lv;
   let pre = '';
   if (lv.type === 'channel') pre = `<span class="hash">#</span>`;
   else if (lv.type === 'private') pre = avatar(b.short_name || b.name);
-  t.innerHTML = pre + `<span class="t">${esc(bufLabel(b))}</span>` +
-    (b.modes ? `<span class="chip">${esc(b.modes)}</span>` : '') +
-    (lv.server && lv.type !== 'server' ? `<span class="chip">${esc(lv.server)}</span>` : '');
-  topic.innerHTML = b.title ? renderAnsi(b.title) : '';
+  const label = bufLabel(b);
+  const tooltip = text => compact ? ` title="${esc(text)}"` : '';
+  t.innerHTML = pre + `<span class="t"${tooltip('#' + label)}>${esc(label)}</span>` +
+    (b.modes ? `<span class="chip${compact ? ' tb-modes' : ''}"${tooltip(b.modes)}>${esc(b.modes)}</span>` : '') +
+    (lv.server && lv.type !== 'server' ? `<span class="chip"${tooltip(lv.server)}>${esc(lv.server)}</span>` : '');
+  topic.innerHTML = b.title ? renderAnsi(b.title, { media: !compact }) : '';
+  if (compact) topic.title = topic.textContent;
   topic.classList.remove('open');
   const irc = lv.plugin === 'irc' && (lv.type === 'channel' || lv.type === 'private');
   const f = $('#btnFilter');
@@ -1912,6 +2057,7 @@ function renderHeader() {
   $('#btnSearch').hidden = b.type === 'free';
   $('#fsetBar').hidden = b.lv.plugin !== 'fset';
   renderScriptBar();
+  renderChannelListBar();
   const hasNl = !!b.nicklist;
   $('#btnMembers').hidden = !hasNl;
   document.title = titleText();
@@ -1928,17 +2074,20 @@ function renderComposer() {
   const lv = b?.lv || {};
   $('#input').placeholder = !b ? 'Message' :
     lv.type === 'channel' ? `Message #${bufLabel(b)}` :
-    lv.type === 'private' ? `Message ${b.short_name}` :
+    lv.type === 'private' ? `Message ${b.short_name}${['encrypted', 'verified'].includes(otrLevel(b)) ? ' (encrypted)' : ''}` :
     lv.plugin === 'fset' ? 'Filter options (e.g. relay.* or c:weechat.color.*), or type a command' :
     isScriptBuffer(b) ? 'Filter scripts (words, tags, language), or type a command' :
+    isChannelList(b) ? 'Filter channels (n:name, t:topic, u:100), or type a command' :
     `Type a command for ${b.short_name || b.name}`;
   updateSendBtn();
 }
 
 function renderEmpty() {
   $('#scriptBar').hidden = true;
+  $('#channelListBar').hidden = true;
   $('#msgs').innerHTML = `<div class="buf-empty"><div class="big">${ico('msg')}</div><h3>No buffer selected</h3><div>Pick a buffer from the sidebar.</div></div>`;
   $('#tbTitle').innerHTML = ''; $('#tbTopic').innerHTML = '';
+  $('.topbar').classList.remove('compact-channel');
 }
 /* ═══════════════════════════════════════════════════════════════════════════
    Rendering — messages
@@ -1983,7 +2132,46 @@ function classify(l) {
 }
 const EV_ICON = { join: 'arrowR', part: 'arrowL', misc: 'dot' };
 
-function newCtx(b) { return { buf: b, day: null, nick: null, date: 0, marker: false, markerDone: false }; }
+function newCtx(b) { return { buf: b, day: null, nick: null, date: 0, marker: false, markerDone: false, art: new Set() }; }
+
+// ASCII art arrives as a burst of lines from one sender. Judging each line on
+// its own misses the plain, blank and box-drawing lines in between, which then
+// render as ordinary chat rows with gaps. So decide per run: consecutive
+// messages from one nick, no more than ART_GAP_MS apart.
+const ART_GAP_MS = 3000;
+const ART_CHARS = /[\u2500-\u259f\u25a0-\u25ff\u2800-\u28ff]/;   // box drawing, blocks, shapes, braille
+const artStrong = l => isAnsiArt(l.message) || ART_CHARS.test(stripAnsi(l.message || ''));
+function artSymbolic(text) {
+  const t = text.replace(/\s/g, '');
+  return t.length <= 120 && t.replace(/[\p{L}\p{N}]/gu, '').length / t.length >= .4;
+}
+const artProse = text => (text.match(/\p{L}{3,}/gu) || []).length >= 3 && !/ {2,}/.test(text);
+function artRun(run, art) {
+  const texts = run.map(l => stripAnsi(l.message || ''));
+  if (run.some(artStrong)) {
+    let s = 0, e = run.length - 1;   // a sentence before or after the art stays a normal row
+    while (s < e && !artStrong(run[s]) && artProse(texts[s])) s++;
+    while (e > s && !artStrong(run[e]) && artProse(texts[e])) e--;
+    for (let i = s; i <= e; i++) art.add(run[i].id);
+    return;
+  }
+  const filled = texts.filter(t => t.trim());
+  if (run.length >= 3 && filled.length >= 3 && filled.filter(artSymbolic).length >= filled.length * .7) run.forEach(l => art.add(l.id));
+}
+// Ids of the lines that belong to ASCII art in `lines`.
+function artLines(lines) {
+  const art = new Set();
+  let run = [], nick = null, last = 0;
+  const flush = () => { if (run.length) artRun(run, art); run = []; };
+  for (const l of lines) {
+    const c = l.tags ? classify(l) : { kind: 'sys' };
+    const t = +parseDate(l.date);
+    if (c.kind !== 'msg' || !c.nick || c.nick !== nick || t - last > ART_GAP_MS) flush();
+    if (c.kind === 'msg' && c.nick) { run.push(l); nick = c.nick; last = t; } else nick = null;
+  }
+  flush();
+  return art;
+}
 
 let messageMeasure;
 function fitMessageColumns(b = activeBuf(), lines = b?.lines.slice(b.renderStart), growOnly = false) {
@@ -2018,7 +2206,8 @@ function lineHtml(ctx, l) {
   const b = ctx.buf;
   if (b.type === 'free') {
     const scriptRow = isScriptBuffer(b) && scriptListCount(b) != null && l.y >= 0 && l.y < scriptListCount(b);
-    return `<div class="row free${b.lv.plugin === 'fset' || scriptRow ? ' clickable' : ''}" data-y="${esc(l.y)}"${scriptRow ? ' role="button" tabindex="0" aria-pressed="false"' : ''}>${renderAnsi(l.message) || '&nbsp;'}</div>`;
+    const actionRow = scriptRow || (isChannelList(b) && !!channelListRow(l));
+    return `<div class="row free${b.lv.plugin === 'fset' || actionRow ? ' clickable' : ''}" data-y="${esc(l.y)}"${actionRow ? ' role="button" tabindex="0" aria-pressed="false"' : ''}>${renderAnsi(l.message, { links: !isChannelList(b) }) || '&nbsp;'}</div>`;
   }
   let html = '';
   // Read marker goes before the first visible line after the last-read one.
@@ -2033,7 +2222,10 @@ function lineHtml(ctx, l) {
   const ts = `<span class="ts" title="${esc(d.toLocaleString())}">${esc(fmtTime(d))}</span>`;
   let cls = 'row';
   if (l.highlight) cls += ' hl';
-  let pf, tx = renderAnsi(l.message);
+  const art = ctx.art.has(l.id);
+  if (art) cls += ' irc-art';
+  let pf, tx = renderAnsi(l.message, { terminal: art, links: !art });
+  if (art && !stripAnsi(l.message || '')) tx = '&nbsp;';   // keep blank rows of art as tall as the rest
   if (c.kind === 'msg') {
     const cont = settings.groupMessages && !c.notice && ctx.nick && ctx.nick === c.nick && d - ctx.date < 5 * 60000;
     cls += cont ? ' cont' : ' first';
@@ -2062,6 +2254,7 @@ function renderMessages() {
   const b = activeBuf();
   if (!b) return renderEmpty();
   const ctx = newCtx(b);
+  if (b.type !== 'free') ctx.art = artLines(b.lines);
   box.classList.toggle('free-view', b.type === 'free');   // tool buffers scroll sideways (aligned columns)
   const lines = b.type === 'free' ? [...b.lines].sort((x, y) => x.y - y.y) : b.lines;
   const markerId = b.lastReadId;
@@ -2150,6 +2343,15 @@ function appendLine(l) {
   const isHit = !!(S.search?.q && lineMatches(l, S.search.q));
   if (isHit) S.search.hits.push(l.id);
   const anchor = captureScrollAnchor();
+  // A new line can turn the run before it into art: restyle those rows.
+  const tail = b.lines.slice(-60), art = artLines(tail);
+  for (const t of tail) {
+    const row = t !== l && art.has(t.id) !== S.ctx.art.has(t.id) && box.querySelector(`.row[data-id="${CSS.escape(String(t.id))}"]`);
+    if (!row) continue;
+    row.classList.toggle('irc-art', art.has(t.id));
+    $('.tx', row).innerHTML = art.has(t.id) ? (stripAnsi(t.message || '') ? renderAnsi(t.message, { terminal: true, links: false }) : '&nbsp;') : renderAnsi(t.message, { links: true });
+  }
+  for (const t of tail) art.has(t.id) ? S.ctx.art.add(t.id) : S.ctx.art.delete(t.id);
   box.insertAdjacentHTML('beforeend', lineHtml(S.ctx, l));
   if (fitMessageColumns(b, [l], true)) restoreScrollAnchor(anchor);
   if (isHit) { markRow(box.lastElementChild, S.search.q); updateSearchUI(); }
@@ -2458,6 +2660,10 @@ function handleBufferKey(e) {
       const action = hit.command.match(/^\/script (show|load|unload|reload|toggleautoload|hold|install|remove|-up|-down)$/)?.[1];
       if (action) scriptAction(action);
       else runScriptCommand(b, splitCommands(hit.command));
+    } else if (isChannelList(b)) {
+      const action = { '/list -join': 'join', '/list -up': 'previous', '/list -down': 'next' }[hit.command];
+      if (action) channelListAction(action);
+      else runChannelListCommand(b, hit.command);
     } else runBufferCommand(b, hit.command);
     return true;
   }
@@ -2508,6 +2714,7 @@ async function pullWeeChatInput(b) {
 function revealFreeSelection() {
   const b = activeBuf();
   if (isScriptBuffer(b)) { revealScriptSelection(b); return; }
+  if (isChannelList(b)) { revealChannelSelection(b); return; }
   if (b?.lv.plugin !== 'fset') return;
   const box = $('#msgs');
   box.querySelectorAll('.fset-sel').forEach(r => r.classList.remove('fset-sel'));
@@ -2659,6 +2866,146 @@ function confirmScriptAction() {
   }
   runScriptCommand(c.b, c.action === 'enable' ? ['/script enable'] : [`/script -go ${c.y}`, `/script ${c.action} ${c.y}`],
     c.action === 'enable' ? null : { y: c.y, message: stripAnsi(c.message), title: c.title });
+}
+/* ─── IRC channel lists: each free-content buffer belongs to one network. ─── */
+function isChannelList(b) { return b?.type === 'free' && b.lv.plugin === 'irc' && b.lv.type === 'list' && !!b.lv.server; }
+function channelListRow(line) {
+  // WeeChat renders channel name, user count, then topic. Never interpret
+  // topic text as a command, or assume a translated title is machine data.
+  const text = stripAnsi(line?.message || '');
+  const m = text.match(/^([^\s,;\\\x00-\x1f\x7f]+)\s+(\d+)(?:\s|$)/);
+  return m && !/^[-/]/.test(m[1]) ? { name: m[1], users: Number(m[2]), text } : null;
+}
+function selectedChannelLine(b) {
+  return b.lines.find(l => l.y === b.channelSelY && channelListRow(l));
+}
+function renderChannelListBar() {
+  const b = activeBuf(), bar = $('#channelListBar');
+  bar.hidden = !isChannelList(b);
+  if (bar.hidden) return;
+  const row = channelListRow(selectedChannelLine(b));
+  const count = b.lines.filter(channelListRow).length;
+  $('#channelListSelection').textContent = `${b.lv.server} · ` + (b.channelBusy ? 'Working…' : row ?
+    `${row.name} · ${row.users} users` : count ? 'Select a channel' : 'No channels listed · refresh or reset the filter');
+  for (const button of $$('[data-channel-action]', bar)) {
+    const needsSelection = ['join', 'previous', 'next'].includes(button.dataset.channelAction);
+    button.disabled = !S.connected || !!b.channelBusy || (needsSelection && (button.dataset.channelAction === 'join' ? !row : !count));
+  }
+  for (const element of $$('.row.free[role=button]', $('#msgs'))) {
+    const selected = !!row && +element.dataset.y === b.channelSelY;
+    element.classList.toggle('channel-sel', selected);
+    element.setAttribute('aria-pressed', String(selected));
+  }
+}
+function revealChannelSelection(b) {
+  const box = $('#msgs');
+  if (!b.channelBusy) {
+    const selected = $$('.row.free[role=button]', box).filter(row => row.firstElementChild?.style.background);
+    if (selected.length === 1) b.channelSelY = +selected[0].dataset.y;
+    if (!selectedChannelLine(b)) b.channelSelY = null;
+  }
+  renderChannelListBar();
+  const selected = $('.channel-sel', box);
+  if (selected) {
+    const rr = selected.getBoundingClientRect(), br = box.getBoundingClientRect();
+    if (rr.top < br.top || rr.bottom > br.bottom) selected.scrollIntoView({ block: 'nearest' });
+  }
+}
+async function openChannelList(network) {
+  if (!S.connected || !network?.lv.server) return;
+  const server = network.lv.server;
+  const existing = [...S.buffers.values()].find(b => isChannelList(b) && b.lv.server === server);
+  if (existing) { activate(existing.id); return; }
+  const intent = { server, from: S.active, ws: S.ws, until: Date.now() + 15000 };
+  S.channelListIntent = intent;
+  try {
+    // The buffer context identifies the network without quoting a server name
+    // into a command or relying on WeeChat's currently displayed buffer.
+    await request('POST', '/api/input', { buffer_name: network.name, command: '/list' });
+  } catch (e) {
+    if (S.channelListIntent === intent) S.channelListIntent = null;
+    toast(e.message || 'Could not open the channel list', { error: true });
+  }
+}
+function maybeOpenChannelList(b) {
+  const intent = S.channelListIntent;
+  if (!intent || !isChannelList(b) || b.lv.server !== intent.server) return false;
+  S.channelListIntent = null;
+  if (intent.ws !== S.ws || Date.now() > intent.until || S.active !== intent.from) return false;
+  activate(b.id);
+  return true;
+}
+async function readChannelList(b, ws) {
+  const r = await request('GET', `/api/buffers/${b.id}?lines=1&nicks=false&colors=ansi`);
+  if (!S.connected || ws !== S.ws || S.buffers.get(b.id) !== b || !isChannelList(b)) throw new Error('Channel list is no longer available');
+  if (!Array.isArray(r.body?.lines)) throw new Error('Could not read the channel list');
+  updateBufferFields(b, r.body);
+  b.lines = r.body.lines;
+  if (S.active === b.id) { renderHeader(); renderMessages(); }
+}
+async function runChannelListCommand(b, command, target = null) {
+  if (!isChannelList(b) || !S.connected || b.channelBusy) return;
+  const ws = S.ws, server = b.lv.server;
+  const selectionOnly = /^\/list -go (?:\d+|end)$/.test(command || '');
+  b.channelBusy = true;
+  renderChannelListBar();
+  try {
+    if (target) {
+      // Check the server snapshot before acting: filtering, sorting, refresh,
+      // or another client can replace a row while the user is selecting it.
+      await readChannelList(b, ws);
+      const current = channelListRow(b.lines.find(l => l.y === target.y));
+      if (b.lv.server !== server || current?.text !== target.text || S.active !== b.id) {
+        b.channelSelY = null;
+        throw new Error('The channel list changed. Select the channel again before joining.');
+      }
+      // Join the verified name in this list buffer's network context. This
+      // also avoids acting on a selection moved by another relay client.
+      command = '/join ' + current.name;
+      noteSwitchIntent(b, command);
+    }
+    if (!S.connected || ws !== S.ws || S.buffers.get(b.id) !== b) throw new Error('Channel list is no longer available');
+    await request('POST', '/api/input', { buffer_name: b.name, command });
+    // Selection redraws only the affected rows through sync. Avoid fetching
+    // a large network's entire list on every click or arrow key.
+    if (!target && !selectionOnly) await readChannelList(b, ws);
+  } catch (e) {
+    if (target && S.pendingSwitch?.server === server && S.pendingSwitch?.name === target.name.toLowerCase()) S.pendingSwitch = null;
+    toast(e.message || 'Channel list command failed', { error: true });
+  } finally {
+    b.channelBusy = false;
+    if (S.active === b.id) {
+      if (selectionOnly) renderChannelListBar();
+      else revealChannelSelection(b);
+    }
+  }
+}
+function channelListClick(b, y) {
+  if (!isChannelList(b) || b.channelBusy || !S.connected || !channelListRow(b.lines.find(l => l.y === y))) return;
+  b.channelSelY = y;
+  runChannelListCommand(b, `/list -go ${y}`);
+}
+function channelListAction(action) {
+  const b = activeBuf();
+  if (!isChannelList(b) || !S.connected || b.channelBusy) return;
+  if (action === 'join') {
+    const line = selectedChannelLine(b), row = channelListRow(line);
+    if (row) runChannelListCommand(b, null, { y: line.y, ...row });
+    return;
+  }
+  if (action === 'previous' || action === 'next') {
+    const rows = b.lines.filter(channelListRow).sort((a, b) => a.y - b.y);
+    if (!rows.length) return;
+    const index = rows.findIndex(l => l.y === b.channelSelY);
+    const next = index < 0 ? 0 : clamp(index + (action === 'next' ? 1 : -1), 0, rows.length - 1);
+    channelListClick(b, rows[next].y);
+    return;
+  }
+  const commands = { refresh: '$', reset: '*', name: 's:name2', users: 's:-users,name2' };
+  if (Object.hasOwn(commands, action)) {
+    b.channelSelY = null;
+    runChannelListCommand(b, commands[action]);
+  }
 }
 /* ═══════════════════════════════════════════════════════════════════════════
    Rendering — nicklist
@@ -2860,10 +3207,12 @@ function openPopover(anchor, html) {
   overlayOpened();
   if (isPhone()) { p.classList.add('sheet'); return p; }   // bottom sheet, positioned by CSS
   const r = anchor.getBoundingClientRect();
-  const pr = p.getBoundingClientRect();
+  // offsetWidth ignores the opening animation's scale(.97), which made wide
+  // popovers overshoot the right edge.
+  const pw = p.offsetWidth, ph = p.offsetHeight;
   let left = r.left, top = r.bottom + 6;
-  if (left + pr.width > innerWidth - 8) left = innerWidth - pr.width - 8;
-  if (top + pr.height > innerHeight - 8) top = Math.max(8, r.top - pr.height - 6);
+  if (left + pw > innerWidth - 8) left = innerWidth - pw - 8;
+  if (top + ph > innerHeight - 8) top = Math.max(8, r.top - ph - 6);
   p.style.left = Math.max(8, left) + 'px';
   p.style.top = top + 'px';
   popEl = p;
@@ -2915,7 +3264,10 @@ function openNetworkMenu(anchor, key) {
   const networks = buildGroups().filter(g => g.key.startsWith('irc:'));
   const index = networks.findIndex(g => g.key === key), g = networks[index];
   if (!g) return;
-  let html = `<div class="pop-h"><div><b>${esc(g.label)}</b><small>Network order on this device</small></div></div>`;
+  let html = `<div class="pop-h"><div><b>${esc(g.label)}</b><small>Network options</small></div></div>`;
+  const network = g.server || g.items.find(b => b.lv.server);
+  if (g.server) html += `<button class="pop-i" data-act="join" ${S.connected ? '' : 'disabled'}>${ico('plus')}Join a channel…</button>`;
+  if (network) html += `<button class="pop-i" data-act="channels" ${S.connected ? '' : 'disabled'}>${ico('hash')}Browse channels</button>`;
   if (index > 0) html += `<button class="pop-i" data-act="up">${ico('chevUp')}Move network up</button>`;
   if (index < networks.length - 1) html += `<button class="pop-i" data-act="down">${ico('chevDown')}Move network down</button>`;
   if (layout.networks.length) html += `<button class="pop-i" data-act="reset-networks">${ico('refresh')}Reset network order</button>`;
@@ -2926,10 +3278,12 @@ function openNetworkMenu(anchor, key) {
     const action = e.target.closest('[data-act]')?.dataset.act;
     if (!action) return;
     closePopover();
+    if (action === 'channels') { openChannelList(network); return; }
+    if (action === 'join') { openJoinPopover(anchor, g.server); return; }
     if (action === 'up' || action === 'down') moveNetwork(key, action === 'up' ? -1 : 1);
     else if (action === 'reset-networks') { layout.networks = []; saveLayout(); renderSidebar(); }
     else if (action === 'reset-channels') resetOrder(key);
-    $(`[data-network-menu="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+    $(`.grp-name[data-network="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   });
   $('button', p)?.focus({ preventScroll: true });
 }
@@ -2947,10 +3301,10 @@ function openBufferMenu(anchor, b) {
   if (i < g.items.length - 1) html += `<button class="pop-i" data-act="down">${ico('chevDown')}Move down</button>`;
   if (b.unread || b.mentions) html += `<button class="pop-i" data-act="read">${ico('checks')}Mark as read</button>`;
   if (g.key !== 'pinned' && layout.order[g.key]) html += `<button class="pop-i" data-act="reset">${ico('refresh')}Reset order of ${esc(g.key === 'core' ? 'WeeChat' : g.label)}</button>`;
-  html += `<div class="pop-sep"></div><div class="pop-lbl">Notify me about</div>`;
+  html += `<div class="pop-sep"></div><div class="pop-lbl">WeeChat notifications</div>`;
   for (const [lvl, label] of Object.entries(NOTIFY_LEVELS)) {
     const on = notifyLevel(b) === lvl;
-    html += `<button class="pop-i${on ? ' on' : ''}" data-act="notify" data-lvl="${lvl}" aria-pressed="${on}">${ico({ all: 'bell', mentions: 'at', none: 'bellOff' }[lvl])}${label}${on ? ico('check', 'pop-check') : ''}</button>`;
+    html += `<button class="pop-i${on ? ' on' : ''}" data-act="notify" data-lvl="${lvl}" ${!S.connected || b.notifyBusy ? 'disabled' : ''} aria-pressed="${on}">${ico({ all: 'bell', message: 'bell', highlight: 'at', none: 'bellOff' }[lvl])}${label}${on ? ico('check', 'pop-check') : ''}</button>`;
   }
   if (closable) html += `<div class="pop-sep"></div><button class="pop-i danger" data-act="close">${ico('x')}${b.lv.type === 'channel' ? 'Leave channel' : 'Close'}</button>`;
   const p = openPopover(anchor, html);
@@ -3035,7 +3389,9 @@ function insertMention(nick) {
 
 function openJoinPopover(anchor, serverBuf) {
   const p = openPopover(anchor, `<form><label for="joinIn">Join a channel on ${esc(serverBuf.lv.server || serverBuf.short_name)}</label>` +
-    `<input id="joinIn" class="input" placeholder="#channel" autocomplete="off" spellcheck="false"><button class="btn primary" type="submit">Join</button></form>`);
+    `<input id="joinIn" class="input" placeholder="#channel" autocomplete="off" spellcheck="false"><button class="btn primary" type="submit">Join</button></form>` +
+    `<button class="pop-i" type="button" data-browse-channels ${S.connected ? '' : 'disabled'}>${ico('hash')}Browse channels on this network</button>`);
+  $('[data-browse-channels]', p).addEventListener('click', () => { closePopover(); openChannelList(serverBuf); });
   const inp = $('#joinIn', p);
   inp.focus();
   $('form', p).addEventListener('submit', e => {
@@ -3266,6 +3622,156 @@ function initIrcTools() {
   });
   setInterval(refreshIrcTools, 15000);
   document.addEventListener('visibilitychange', refreshIrcTools);
+}
+/* ─── OTR for private IRC chats ───────────────────────────────────────── */
+// WeeChat's otr plugin does the cryptography and keeps the keys. Weave only
+// reads the otr_* local variables it sets on private buffers and sends /otr
+// commands. Nothing secret is stored in the browser.
+const OTR_LEVELS = {
+  unknown: { icon: 'help', label: 'OTR status unknown' },
+  plain: { icon: 'lockOpen', label: 'Not encrypted' },
+  encrypted: { icon: 'lock', label: 'Encrypted · not verified' },
+  verified: { icon: 'lockCheck', label: 'Encrypted · verified' },
+};
+
+function otrLevel(b) {
+  if (b?.lv.plugin !== 'irc' || b.lv.type !== 'private') return null;
+  // The plugin only keeps these variables up to date while its `otr` item is on
+  // a bar. Without them, do not claim either way.
+  if (!Object.hasOwn(b.lv, 'otr_encrypted')) return 'unknown';
+  const on = value => value === 'true' || value === '1';
+  if (!on(b.lv.otr_encrypted)) return 'plain';
+  return on(b.lv.otr_authenticated) ? 'verified' : 'encrypted';
+}
+
+function otrBadgeHtml(b) {
+  const level = otrLevel(b);
+  if (level !== 'encrypted' && level !== 'verified') return '';
+  return `<span class="b-otr ${level}" title="${OTR_LEVELS[level].label}">${ico(OTR_LEVELS[level].icon)}</span>`;
+}
+
+// Stable WeeChat has no otr plugin yet. Ask the relay for its command list once
+// per connection so the "unknown" state only appears where /otr exists. A chat
+// that already reports otr_* variables proves the plugin is there.
+function probeOtrPlugin(b) {
+  if (S.otrPlugin != null || S.otrProbing || !S.connected) return;
+  S.otrProbing = true;
+  const ws = S.ws;
+  request('POST', '/api/completion', { buffer_name: b.name, command: '/', position: 1 })
+    .then(r => { if (ws === S.ws) S.otrPlugin = (r.body?.list || []).some(c => c.replace(/^\//, '') === 'otr'); })
+    .catch(() => { if (ws === S.ws) S.otrPlugin = false; })
+    .finally(() => { if (ws === S.ws) { S.otrProbing = false; renderOtrControl(); } });
+}
+
+function renderOtrControl() {
+  const btn = $('#btnOtr'), b = activeBuf(), level = otrLevel(b);
+  if (level === 'unknown' && S.otrPlugin == null) probeOtrPlugin(b);
+  btn.hidden = !level || (level === 'unknown' && S.otrPlugin !== true);
+  if (btn.hidden) return;
+  const { icon, label } = OTR_LEVELS[level];
+  btn.className = `pill-btn otr-btn ${level}`;
+  btn.innerHTML = ico(icon, 'i-sm') + `<span class="otr-label">${label}</span>`;
+  btn.title = `${label}. Click for OTR options`;
+  btn.setAttribute('aria-label', `OTR: ${label}. Open options`);
+}
+
+function openOtrMenu(anchor) {
+  const b = activeBuf(), level = otrLevel(b);
+  if (!level) return;
+  const peer = b.short_name || b.name;
+  const notes = {
+    unknown: 'WeeChat is not reporting the OTR state of this chat.',
+    plain: `Start an OTR session so only you and ${esc(peer)} can read this chat.`,
+    encrypted: `Messages are encrypted, but you haven't confirmed who ${esc(peer)} is.`,
+    verified: `You confirmed ${esc(peer)}'s fingerprint. WeeChat warns you if it changes.`,
+  };
+  const item = (act, icon, text, cmd, cls = '') =>
+    `<button class="pop-i ${cls}" data-act="${act}" role="menuitem" ${S.connected ? '' : 'disabled'}>${ico(icon)}${text}<code class="pop-cmd">${cmd}</code></button>`;
+  let html = `<div class="pop-h"><span class="b-ico otr-ico ${level}">${ico(OTR_LEVELS[level].icon)}</span><div style="min-width:0"><b>${OTR_LEVELS[level].label}</b><small>${notes[level]}</small></div></div>`;
+  if (level === 'unknown') {
+    html += `<div class="pop-lbl otr-fix">Add <code>[otr]</code> to <code>weechat.bar.status.items</code> (see <code>/help otr</code>), then reopen this chat. Until then Weave cannot tell whether it is encrypted.</div>`;
+    html += item('status', 'info', 'Check status in chat', '/otr status');
+    html += item('start', 'lock', 'Start OTR session', '/otr start');
+    html += item('finish', 'x', 'End session', '/otr finish', 'danger');
+  } else if (level === 'plain') {
+    html += item('start', 'lock', 'Start OTR session', '/otr start');
+  } else {
+    if (level === 'encrypted') {
+      html += item('ask', 'help', 'Verify with a question…', '/otr smp ask');
+      html += item('respond', 'msg', 'Answer a request…', '/otr smp respond');
+      html += item('abort', 'x', 'Cancel verification', '/otr smp abort');
+      html += item('trust', 'check', 'Trust this fingerprint', '/otr trust');
+    } else {
+      html += item('distrust', 'x', 'Remove trust', '/otr distrust');
+    }
+    html += item('status', 'info', 'Show details in chat', '/otr status');
+    html += `<div class="pop-sep"></div>` + item('finish', 'x', 'End session', '/otr finish', 'danger');
+  }
+  const p = openPopover(anchor, html);
+  p.addEventListener('click', e => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    // Trusting skips the fingerprint comparison, so ask for a second click.
+    if (act === 'trust' && !btn.classList.contains('confirm')) {
+      btn.classList.add('confirm');
+      btn.firstElementChild.nextSibling.textContent = 'Click again: I compared the fingerprints';
+      return;
+    }
+    closePopover();
+    if (act === 'ask' || act === 'respond') { openOtrDialog(b, act); return; }
+    const commands = {
+      start: '/otr start', finish: '/otr finish', status: '/otr status',
+      trust: '/otr trust', distrust: '/otr distrust', abort: '/otr smp abort',
+    };
+    if (commands[act]) sendInput(b, commands[act]);
+    $('#btnOtr').focus({ preventScroll: true });
+  });
+  $('button', p)?.focus({ preventScroll: true });
+}
+
+function openOtrDialog(b, mode) {
+  const d = $('#otrDlg'), peer = b.short_name || b.name;
+  d.dataset.buffer = b.id; d.dataset.mode = mode;
+  const ask = mode === 'ask';
+  $('#otrTitle').textContent = ask ? `Verify ${peer}` : `Answer ${peer}`;
+  $('#otrNote').textContent = ask
+    ? `Ask a question only ${peer} can answer, or agree on a secret first. If ${peer} enters the same secret, the fingerprint is marked as verified.`
+    : `${peer} asked you to verify. Enter the secret you agreed on, or the answer to their question (it is shown in the chat).`;
+  $('#otrQuestionField').hidden = !ask;
+  $('#otrQuestion').value = ''; $('#otrSecret').value = '';
+  $('#otrSubmit').textContent = ask ? 'Send request' : 'Send answer';
+  $('#otrWire').textContent = 'WeeChat receives this as a command through your relay connection. Do not use a password.';
+  $('#otrError').hidden = true;
+  d.showModal(); overlayOpened();
+  (ask ? $('#otrQuestion') : $('#otrSecret')).focus();
+}
+
+function otrVerifyCommand(mode, question, secret) {
+  const bad = /["\r\n\0]/;
+  if (!secret) throw new Error('Enter the shared secret.');
+  if (bad.test(secret) || bad.test(question)) throw new Error('Quotes and line breaks are not allowed.');
+  if (mode === 'respond') return `/otr smp respond "${secret}"`;
+  return question ? `/otr smp ask "${question}" "${secret}"` : `/otr smp ask "${secret}"`;
+}
+
+function initOtr() {
+  $('#btnOtr').addEventListener('click', e => openOtrMenu(e.currentTarget));
+  $('#otrDlg [data-close]').addEventListener('click', () => $('#otrDlg').close());
+  $('#otrDlg').addEventListener('close', () => { $('#otrSecret').value = ''; overlaysClosed(); });
+  $('#otrForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const d = $('#otrDlg'), b = S.buffers.get(d.dataset.buffer), err = $('#otrError');
+    err.hidden = true;
+    try {
+      if (!b || !S.connected) throw new Error('This chat is no longer available.');
+      const mode = d.dataset.mode;
+      const cmd = otrVerifyCommand(mode, $('#otrQuestion').value.trim(), $('#otrSecret').value.trim());
+      await sendInput(b, cmd);
+      d.close();
+      toast(mode === 'ask' ? 'Verification request sent' : 'Answer sent');
+    } catch (failure) { err.textContent = failure.message; err.hidden = false; }
+  });
 }
 /* ═══════════════════════════════════════════════════════════════════════════
    Composer
@@ -4382,6 +4888,7 @@ function setConnStatus(kind, label, sub) {
   if (sub !== undefined) $('#connSub').textContent = sub;
   updateSendBtn();
   renderScriptBar();
+  renderChannelListBar();
 }
 function showBanner(text, { login = false } = {}) {
   const bn = $('#banner');
@@ -4465,17 +4972,118 @@ async function refreshApp({ checkOnly = false } = {}) {
 /* ═══════════════════════════════════════════════════════════════════════════
    Settings dialog
    ═══════════════════════════════════════════════════════════════════════════ */
+let settingsPage = '';
+let settingsAppearance = 'colors';
+
 function openSettings(section) {
+  const d = $('#settingsDlg');
+  if (!d.open) settingsAppearance = 'colors';
   syncSettingsUI();
   if (S.connected && !S.smartFilterBusy) readSmartFilter().catch(() => {});
   renderAbout();
   renderInstallRow();
-  const d = $('#settingsDlg');
+  if ($('#settingsSearch')) {
+    if (section || !d.open) showSettingsPage(section || (isPhone() ? '' : 'appearance'));
+  }
   if (!d.open) { d.showModal(); overlayOpened(); }
   renderRecentUploads();
   if (settings.uploadBackend === 'jirafeau') testUploadServer();
-  if (section === 'uploads') { const body = $('#settingsDlg .dlg-b'); body.scrollTop = $('#setUploads').offsetTop - body.offsetTop; }
-  if (section === 'about') $('#aboutSec').scrollIntoView({ block: 'start' });
+  // Cached pages with the older Settings markup still open these sections.
+  if (!$('#settingsSearch')) {
+    if (section === 'uploads') $('#setUploads').scrollIntoView({ block: 'start' });
+    if (section === 'about') $('#aboutSec').scrollIntoView({ block: 'start' });
+  }
+}
+
+function showSettingsPage(page) {
+  settingsPage = page;
+  $('#settingsSearch').value = '';
+  renderSettingsNavigation(true);
+}
+
+function renderSettingsNavigation(resetScroll = false) {
+  const search = $('#settingsSearch');
+  if (!search) return;
+  const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const searching = terms.length > 0;
+  const phone = isPhone();
+  if (!phone && !settingsPage) settingsPage = 'appearance';
+  const detail = phone && !!settingsPage && !searching;
+  const index = phone && !settingsPage && !searching;
+  const dialog = $('#settingsDlg');
+  dialog.classList.toggle('settings-detail', detail);
+  $('#settingsNav').hidden = phone && !index;
+  $('#settingsBack').hidden = !detail;
+  $('#settingsSearchLabel').hidden = detail;
+  $('#settingsHeading').textContent = detail ? $('#settingsTitle-' + settingsPage).textContent : 'Settings';
+  $('#settingsSearchHeading').hidden = !searching;
+  const content = $('#settingsContent');
+  content.hidden = index;
+  for (const button of $$('[data-settings-nav]', dialog)) {
+    if (!searching && button.dataset.settingsNav === settingsPage) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  for (const button of $$('[data-settings-appearance]', dialog)) {
+    button.parentElement.hidden = searching;
+    button.setAttribute('aria-pressed', String(button.dataset.settingsAppearance === settingsAppearance));
+  }
+  let matches = 0;
+  for (const page of $$('[data-settings-page]', content)) {
+    page.hidden = !searching && page.dataset.settingsPage !== settingsPage;
+    const title = $('.settings-page-title', page).textContent;
+    let pageMatches = 0;
+    for (const group of $$('.set-sec', page)) {
+      if (group.dataset.settingsPane) group.hidden = !searching && group.dataset.settingsPane !== settingsAppearance;
+      const context = [title, $('h4', group)?.textContent, group.dataset.settingsKeywords].join(' ');
+      let groupMatches = 0;
+      for (const row of $$('.set-row', group)) {
+        let match = true;
+        if (searching) {
+          const labels = $$('[aria-label]', row).map(el => el.getAttribute('aria-label')).join(' ');
+          const text = [context, row.dataset.settingsKeywords, row.textContent, labels].join(' ').toLowerCase();
+          match = !row.closest('[hidden]') && terms.every(term => text.includes(term));
+        }
+        row.classList.toggle('settings-filtered', !match);
+        groupMatches += Number(match);
+      }
+      group.classList.toggle('settings-filtered', searching && !groupMatches);
+      pageMatches += groupMatches;
+    }
+    if (searching) page.hidden = !pageMatches;
+    matches += pageMatches;
+  }
+  $('#settingsNoResults').hidden = !searching || matches > 0;
+  if (resetScroll) content.scrollTop = 0;
+}
+
+function initSettingsNavigation() {
+  const search = $('#settingsSearch');
+  if (!search) return;
+  const nav = $('#settingsNav'), back = $('#settingsBack');
+  nav.addEventListener('click', event => {
+    const button = event.target.closest('[data-settings-nav]');
+    if (!button) return;
+    showSettingsPage(button.dataset.settingsNav);
+    if (isPhone()) back.focus({ preventScroll: true });
+  });
+  back.addEventListener('click', () => {
+    const previous = $('[data-settings-nav="' + settingsPage + '"]', nav);
+    showSettingsPage('');
+    previous?.focus({ preventScroll: true });
+  });
+  $('.settings-appearance-tabs').addEventListener('click', event => {
+    const button = event.target.closest('[data-settings-appearance]');
+    if (!button) return;
+    settingsAppearance = button.dataset.settingsAppearance;
+    renderSettingsNavigation(true);
+  });
+  search.addEventListener('input', () => renderSettingsNavigation(true));
+  search.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !search.value) return;
+    event.preventDefault();
+    search.value = '';
+    renderSettingsNavigation(true);
+  });
 }
 
 function syncSettingsUI() {
@@ -4483,7 +5091,11 @@ function syncSettingsUI() {
   $$('#settingsDlg [data-setting]').forEach(el => {
     const k = el.dataset.setting;
     if (k === 'smartFilter') return;   // an older cached Settings form
-    if (el.classList.contains('seg')) $$('button', el).forEach(b => b.classList.toggle('on', b.dataset.v === String(settings[k])));
+    if (el.classList.contains('seg')) $$('button', el).forEach(b => {
+      const on = b.dataset.v === String(settings[k]);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
     else if (el.type === 'checkbox') el.checked = !!settings[k];
     else if (el.matches('input, select') && document.activeElement !== el) el.value = settings[k] ?? '';
   });
@@ -4492,21 +5104,39 @@ function syncSettingsUI() {
     fontSize.setAttribute('aria-valuetext', settings.fontSize + ' pixels');
     $('#fontSizeValue').value = settings.fontSize + ' px';
   }
+  const css = $('#customCssText');
+  if (css && document.activeElement !== css) css.value = settings.customCss || '';
+  const cnt = $('#customCssCount');
+  if (cnt) cnt.textContent = `${(settings.customCss || '').length.toLocaleString()} / ${CUSTOM_CSS_MAX.toLocaleString()} characters`;
   $('#upJirafeau').hidden = settings.uploadBackend !== 'jirafeau';
   $('#upLitterbox').hidden = settings.uploadBackend !== 'litterbox';
   $('#upTmpfiles').hidden = settings.uploadBackend !== 'tmpfiles';
   $('#upFilebin').hidden = settings.uploadBackend !== 'filebin';
-  $('#swatches').innerHTML =
-    `<button type="button" data-accent="auto" title="Theme's accent" aria-label="Theme's accent" style="--sw:var(--theme-accent)" class="sw-theme${ACCENTS[settings.accent] ? '' : ' on'}">A</button>` +
+  const swatches = $('#swatches');
+  if (!swatches.childElementCount) swatches.innerHTML =
+    `<button type="button" data-accent="auto" title="Theme's accent" aria-label="Theme's accent" style="--sw:var(--theme-accent)" class="sw-theme"><span>A</span></button>` +
     Object.entries(ACCENTS).map(([k, v]) =>
-      `<button type="button" data-accent="${k}" title="${k}" style="background:${v};--sw:${v}" class="${settings.accent === k ? 'on' : ''}"></button>`).join('');
+      `<button type="button" data-accent="${k}" title="${k}" aria-label="${k[0].toUpperCase() + k.slice(1)}" style="background-color:${v};--sw:${v}"></button>`).join('');
+  const accent = ACCENTS[settings.accent] ? settings.accent : 'auto';
+  for (const button of $$('[data-accent]', swatches)) {
+    const on = button.dataset.accent === accent;
+    button.classList.toggle('on', on);
+    button.setAttribute('aria-pressed', String(on));
+  }
   for (const mode of ['dark', 'light']) {
     const cur = effectivePalette(mode);
-    $('#' + mode + 'Themes').innerHTML = Object.entries(THEMES[mode]).map(([k, name]) =>
-      `<button type="button" class="theme-card${k === cur ? ' on' : ''}" data-mode="${mode}" data-palette="${k}" data-theme-pick="${mode}Theme" aria-pressed="${k === cur}">` +
+    const grid = $('#' + mode + 'Themes');
+    if (!grid.childElementCount) grid.innerHTML = Object.entries(THEMES[mode]).map(([k, name]) =>
+      `<button type="button" class="theme-card" data-mode="${mode}" data-palette="${k}" data-theme-pick="${mode}Theme">` +
       `<span class="tc-name">${name}</span>` +
       `<span class="tc-dots">${[1, 2, 3, 4, 5, 6].map(i => `<i style="background:var(--a${i})"></i>`).join('')}</span></button>`).join('');
+    for (const button of $$('.theme-card', grid)) {
+      const on = button.dataset.palette === cur;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-pressed', String(on));
+    }
   }
+  if ($('#settingsSearch')?.value.trim()) renderSettingsNavigation();
 }
 async function setSetting(k, v) {
   if (k === 'fontSize') v = normalizeFontSize(v);
@@ -4643,9 +5273,9 @@ function overlayOpened() {
   S.overlayPushed = true;
 }
 function overlaysClosed() { if (!anyOverlayOpen()) S.overlayPushed = false; }
-function closeAllOverlays() {
+function closeAllOverlays({ keepSettings = false } = {}) {
   closePopover();
-  $$('dialog[open]').forEach(d => d.close());
+  $$(keepSettings ? 'dialog[open]:not(#settingsDlg)' : 'dialog[open]').forEach(d => d.close());
   closeDrawers();
 }
 
@@ -4748,13 +5378,14 @@ function readConnectForm() {
 
 // Sidebar width: drag its right edge (or focus it and use the arrow keys);
 // double-click resets. Kept per browser, like the buffer order.
-const SIDE_MIN = 220, SIDE_MAX = 480;
+const SIDE_MIN = 140, SIDE_MAX = 480, SIDE_NARROW = 200;
 function initSideResize() {
   const handle = $('#sideResize'), app = $('#chatScreen');
   const root = document.documentElement;
   const apply = w => {
-    if (w == null) { root.style.removeProperty('--side-w'); return; }
-    root.style.setProperty('--side-w', Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, w))) + 'px');
+    const px = w == null ? null : Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, w)));
+    if (px == null) root.style.removeProperty('--side-w'); else root.style.setProperty('--side-w', px + 'px');
+    $('#sidebar').classList.toggle('narrow', px != null && px < SIDE_NARROW);   // drops what no longer fits
   };
   const current = () => $('#sidebar').getBoundingClientRect().width;
   const save = () => store.set('sideW', Math.round(current()));
@@ -4793,6 +5424,7 @@ function init() {
   initConnectionDetails();
   initRecentUploads();
   initIrcTools();
+  initOtr();
   hydrateIcons();
   applySettings({ rerender: false });
   saveHistory();
@@ -4849,10 +5481,25 @@ function init() {
   // Sidebar
   initSideResize();
   initNickResize();
+  $('#bufList').addEventListener('pointerdown', e => {
+    if (e.button === 0 && e.isPrimary && e.target.closest('button')) S.sidebarPress = { id: e.pointerId };
+  }, true);
+  const releaseSidebarPress = (e, immediate = false) => {
+    const press = S.sidebarPress;
+    if (!press || (e?.pointerId != null && e.pointerId !== press.id)) return;
+    const finish = () => {
+      if (S.sidebarPress !== press) return;
+      S.sidebarPress = null;
+      if (S.sidebarPending && !S.drag) { S.sidebarPending = false; renderSidebar(); }
+    };
+    // Click follows pointerup. Wait until it has reached the original button.
+    if (immediate) finish(); else requestAnimationFrame(finish);
+  };
+  for (const event of ['pointerup', 'pointercancel']) document.addEventListener(event, releaseSidebarPress, true);
+  window.addEventListener('blur', () => releaseSidebarPress(null, true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseSidebarPress(null, true); });
   $('#bufList').addEventListener('click', e => {
     if (S.suppressClick) { S.suppressClick = false; e.preventDefault(); return; }   // the long-press already opened a menu
-    const networkMenu = e.target.closest('[data-network-menu]');
-    if (networkMenu) { openNetworkMenu(networkMenu, networkMenu.dataset.networkMenu); return; }
     if (e.target.closest('[data-markall]')) { markAllRead(); return; }
     const close = e.target.closest('[data-close]');
     if (close) {
@@ -4869,8 +5516,6 @@ function init() {
       renderSidebar();
       return;
     }
-    const join = e.target.closest('[data-join]');
-    if (join) { const b = S.buffers.get(join.dataset.join); if (b) openJoinPopover(join, b); return; }
     const tog = e.target.closest('[data-toggle]');
     if (tog) {
       const k = tog.dataset.toggle;
@@ -5004,6 +5649,7 @@ function init() {
   });
   bufList.addEventListener('dragend', () => {
     S.drag = null;
+    releaseSidebarPress();
     clearDropMarks();
     $$('#bufList .dragging').forEach(r => r.classList.remove('dragging'));
     if (S.sidebarPending) { S.sidebarPending = false; renderSidebar(); }
@@ -5028,7 +5674,12 @@ function init() {
   });
   $('#btnFilter').addEventListener('click', toggleBufferFilters);
   $('#smartFilterSetting')?.addEventListener('change', e => setSmartFilter(e.target.checked));
-  $('#tbTopic').addEventListener('click', e => { if (!e.target.closest('a')) e.currentTarget.classList.add('open'); });
+  $('#tbTopic').addEventListener('click', e => {
+    if (e.target.closest('a')) return;
+    const topic = e.currentTarget;
+    if (topic.closest('.compact-channel')) openPopover(topic, `<div class="tb-topic-full">${topic.innerHTML}</div>`);
+    else topic.classList.add('open');
+  });
 
   // Messages
   const box = $('#msgs');
@@ -5060,6 +5711,7 @@ function init() {
     const fr = e.target.closest('.row.free[data-y]');
     if (fr && activeBuf()?.lv.plugin === 'fset') { fsetClick(activeBuf(), +fr.dataset.y); return; }
     if (fr && isScriptBuffer(activeBuf()) && !e.target.closest('a')) { scriptClick(activeBuf(), +fr.dataset.y); return; }
+    if (fr && isChannelList(activeBuf()) && !e.target.closest('a')) { channelListClick(activeBuf(), +fr.dataset.y); return; }
     const img = e.target.closest('.media img');
     if (img) window.open(img.dataset.full, '_blank', 'noopener');
   });
@@ -5101,13 +5753,18 @@ function init() {
   });
   box.addEventListener('keydown', e => {
     const row = e.target.closest('.row.free[role=button]');
-    if (!row || !isScriptBuffer(activeBuf()) || e.target.closest('a') || (e.key !== 'Enter' && e.key !== ' ')) return;
+    if (!row || (!isScriptBuffer(activeBuf()) && !isChannelList(activeBuf())) || e.target.closest('a') || (e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
-    scriptClick(activeBuf(), +row.dataset.y);
+    if (isChannelList(activeBuf())) channelListClick(activeBuf(), +row.dataset.y);
+    else scriptClick(activeBuf(), +row.dataset.y);
   });
   $('#scriptBar').addEventListener('click', e => {
     const btn = e.target.closest('[data-script-action]');
     if (btn && !btn.disabled) scriptAction(btn.dataset.scriptAction);
+  });
+  $('#channelListBar').addEventListener('click', e => {
+    const button = e.target.closest('[data-channel-action]');
+    if (button && !button.disabled) channelListAction(button.dataset.channelAction);
   });
   $('#scriptConfirmApply').addEventListener('click', confirmScriptAction);
   $('#scriptConfirmCancel').addEventListener('click', () => $('#scriptConfirmDlg').close());
@@ -5161,6 +5818,7 @@ function init() {
     else if ($('#composerHint [data-palette]')) setHint('');
   });
   $('#composerHint').addEventListener('click', e => { if (e.target.closest('[data-palette]')) { setHint(''); openPalette(); } });
+  $('#btnNextActivity')?.addEventListener('click', nextActive);
   $('#btnSend').addEventListener('click', () => { submitInput(); inp.focus(); });
   // Tapping these must not blur the input, or the phone keyboard closes.
   for (const id of ['#btnSend', '#btnTab']) $(id).addEventListener('pointerdown', e => { if (document.activeElement === inp) e.preventDefault(); });
@@ -5243,9 +5901,14 @@ function init() {
     appUpdates.hidden = !/^https?:$/.test(location.protocol);
     appUpdates.addEventListener('click', () => openSettings('about'));
   }
-  PHONE_MQ.addEventListener('change', () => { closeAllOverlays(); renderNicklist(); });
+  PHONE_MQ.addEventListener('change', () => {
+    closeAllOverlays({ keepSettings: true });
+    if ($('#settingsDlg').open) { renderSettingsNavigation(); overlayOpened(); }
+    renderNicklist();
+  });
 
   // Settings dialog
+  initSettingsNavigation();
   const sd = $('#settingsDlg');
   sd.addEventListener('click', e => {
     // Backdrop click: the target is the <dialog> itself and the pointer is really
@@ -5269,14 +5932,19 @@ function init() {
   sd.addEventListener('change', e => {
     const el = e.target;
     if (!el.dataset.setting) return;
-    if (el.type === 'range') return; // Range controls preview and save on input.
+    if (el.type === 'range' || el.id === 'customCssText') return; // Range controls preview and save on input.
     if (el.type === 'checkbox') setSetting(el.dataset.setting, el.checked);
     else setSetting(el.dataset.setting, el.value.trim());
   });
   sd.addEventListener('input', e => {
     const el = e.target;
     if (el.type === 'range' && el.dataset.setting === 'fontSize') setSetting('fontSize', el.value);
+    if (el.id === 'customCssText') {   // preview as you type, without re-rendering the chat
+      settings.customCss = el.value.slice(0, CUSTOM_CSS_MAX);
+      saveSettings(); applyCustomCss(); syncSettingsUI();
+    }
   });
+  $('#btnCssClear').addEventListener('click', () => { $('#customCssText').value = ''; settings.customCss = ''; saveSettings(); applyCustomCss(); syncSettingsUI(); });
   $('#btnUpTest').addEventListener('click', testUploadServer);
 
   // Global keys
@@ -5337,7 +6005,7 @@ function init() {
       if (last) { b.lastReadId = last.id; b.firstLineUnread = false; }
     } else {
       S.awayMarker = false;
-      b.unread = 0; b.mentions = 0;
+      markRead(b);
       closeNotifications(b);
       renderSidebar(); updateTitle();
       markReadSoon(b);

@@ -61,13 +61,14 @@ function readConnectForm() {
 
 // Sidebar width: drag its right edge (or focus it and use the arrow keys);
 // double-click resets. Kept per browser, like the buffer order.
-const SIDE_MIN = 220, SIDE_MAX = 480;
+const SIDE_MIN = 140, SIDE_MAX = 480, SIDE_NARROW = 200;
 function initSideResize() {
   const handle = $('#sideResize'), app = $('#chatScreen');
   const root = document.documentElement;
   const apply = w => {
-    if (w == null) { root.style.removeProperty('--side-w'); return; }
-    root.style.setProperty('--side-w', Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, w))) + 'px');
+    const px = w == null ? null : Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, w)));
+    if (px == null) root.style.removeProperty('--side-w'); else root.style.setProperty('--side-w', px + 'px');
+    $('#sidebar').classList.toggle('narrow', px != null && px < SIDE_NARROW);   // drops what no longer fits
   };
   const current = () => $('#sidebar').getBoundingClientRect().width;
   const save = () => store.set('sideW', Math.round(current()));
@@ -106,6 +107,7 @@ function init() {
   initConnectionDetails();
   initRecentUploads();
   initIrcTools();
+  initOtr();
   hydrateIcons();
   applySettings({ rerender: false });
   saveHistory();
@@ -162,10 +164,25 @@ function init() {
   // Sidebar
   initSideResize();
   initNickResize();
+  $('#bufList').addEventListener('pointerdown', e => {
+    if (e.button === 0 && e.isPrimary && e.target.closest('button')) S.sidebarPress = { id: e.pointerId };
+  }, true);
+  const releaseSidebarPress = (e, immediate = false) => {
+    const press = S.sidebarPress;
+    if (!press || (e?.pointerId != null && e.pointerId !== press.id)) return;
+    const finish = () => {
+      if (S.sidebarPress !== press) return;
+      S.sidebarPress = null;
+      if (S.sidebarPending && !S.drag) { S.sidebarPending = false; renderSidebar(); }
+    };
+    // Click follows pointerup. Wait until it has reached the original button.
+    if (immediate) finish(); else requestAnimationFrame(finish);
+  };
+  for (const event of ['pointerup', 'pointercancel']) document.addEventListener(event, releaseSidebarPress, true);
+  window.addEventListener('blur', () => releaseSidebarPress(null, true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseSidebarPress(null, true); });
   $('#bufList').addEventListener('click', e => {
     if (S.suppressClick) { S.suppressClick = false; e.preventDefault(); return; }   // the long-press already opened a menu
-    const networkMenu = e.target.closest('[data-network-menu]');
-    if (networkMenu) { openNetworkMenu(networkMenu, networkMenu.dataset.networkMenu); return; }
     if (e.target.closest('[data-markall]')) { markAllRead(); return; }
     const close = e.target.closest('[data-close]');
     if (close) {
@@ -182,8 +199,6 @@ function init() {
       renderSidebar();
       return;
     }
-    const join = e.target.closest('[data-join]');
-    if (join) { const b = S.buffers.get(join.dataset.join); if (b) openJoinPopover(join, b); return; }
     const tog = e.target.closest('[data-toggle]');
     if (tog) {
       const k = tog.dataset.toggle;
@@ -317,6 +332,7 @@ function init() {
   });
   bufList.addEventListener('dragend', () => {
     S.drag = null;
+    releaseSidebarPress();
     clearDropMarks();
     $$('#bufList .dragging').forEach(r => r.classList.remove('dragging'));
     if (S.sidebarPending) { S.sidebarPending = false; renderSidebar(); }
@@ -341,7 +357,12 @@ function init() {
   });
   $('#btnFilter').addEventListener('click', toggleBufferFilters);
   $('#smartFilterSetting')?.addEventListener('change', e => setSmartFilter(e.target.checked));
-  $('#tbTopic').addEventListener('click', e => { if (!e.target.closest('a')) e.currentTarget.classList.add('open'); });
+  $('#tbTopic').addEventListener('click', e => {
+    if (e.target.closest('a')) return;
+    const topic = e.currentTarget;
+    if (topic.closest('.compact-channel')) openPopover(topic, `<div class="tb-topic-full">${topic.innerHTML}</div>`);
+    else topic.classList.add('open');
+  });
 
   // Messages
   const box = $('#msgs');
@@ -373,6 +394,7 @@ function init() {
     const fr = e.target.closest('.row.free[data-y]');
     if (fr && activeBuf()?.lv.plugin === 'fset') { fsetClick(activeBuf(), +fr.dataset.y); return; }
     if (fr && isScriptBuffer(activeBuf()) && !e.target.closest('a')) { scriptClick(activeBuf(), +fr.dataset.y); return; }
+    if (fr && isChannelList(activeBuf()) && !e.target.closest('a')) { channelListClick(activeBuf(), +fr.dataset.y); return; }
     const img = e.target.closest('.media img');
     if (img) window.open(img.dataset.full, '_blank', 'noopener');
   });
@@ -414,13 +436,18 @@ function init() {
   });
   box.addEventListener('keydown', e => {
     const row = e.target.closest('.row.free[role=button]');
-    if (!row || !isScriptBuffer(activeBuf()) || e.target.closest('a') || (e.key !== 'Enter' && e.key !== ' ')) return;
+    if (!row || (!isScriptBuffer(activeBuf()) && !isChannelList(activeBuf())) || e.target.closest('a') || (e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
-    scriptClick(activeBuf(), +row.dataset.y);
+    if (isChannelList(activeBuf())) channelListClick(activeBuf(), +row.dataset.y);
+    else scriptClick(activeBuf(), +row.dataset.y);
   });
   $('#scriptBar').addEventListener('click', e => {
     const btn = e.target.closest('[data-script-action]');
     if (btn && !btn.disabled) scriptAction(btn.dataset.scriptAction);
+  });
+  $('#channelListBar').addEventListener('click', e => {
+    const button = e.target.closest('[data-channel-action]');
+    if (button && !button.disabled) channelListAction(button.dataset.channelAction);
   });
   $('#scriptConfirmApply').addEventListener('click', confirmScriptAction);
   $('#scriptConfirmCancel').addEventListener('click', () => $('#scriptConfirmDlg').close());
@@ -474,6 +501,7 @@ function init() {
     else if ($('#composerHint [data-palette]')) setHint('');
   });
   $('#composerHint').addEventListener('click', e => { if (e.target.closest('[data-palette]')) { setHint(''); openPalette(); } });
+  $('#btnNextActivity')?.addEventListener('click', nextActive);
   $('#btnSend').addEventListener('click', () => { submitInput(); inp.focus(); });
   // Tapping these must not blur the input, or the phone keyboard closes.
   for (const id of ['#btnSend', '#btnTab']) $(id).addEventListener('pointerdown', e => { if (document.activeElement === inp) e.preventDefault(); });
@@ -556,9 +584,14 @@ function init() {
     appUpdates.hidden = !/^https?:$/.test(location.protocol);
     appUpdates.addEventListener('click', () => openSettings('about'));
   }
-  PHONE_MQ.addEventListener('change', () => { closeAllOverlays(); renderNicklist(); });
+  PHONE_MQ.addEventListener('change', () => {
+    closeAllOverlays({ keepSettings: true });
+    if ($('#settingsDlg').open) { renderSettingsNavigation(); overlayOpened(); }
+    renderNicklist();
+  });
 
   // Settings dialog
+  initSettingsNavigation();
   const sd = $('#settingsDlg');
   sd.addEventListener('click', e => {
     // Backdrop click: the target is the <dialog> itself and the pointer is really
@@ -582,14 +615,19 @@ function init() {
   sd.addEventListener('change', e => {
     const el = e.target;
     if (!el.dataset.setting) return;
-    if (el.type === 'range') return; // Range controls preview and save on input.
+    if (el.type === 'range' || el.id === 'customCssText') return; // Range controls preview and save on input.
     if (el.type === 'checkbox') setSetting(el.dataset.setting, el.checked);
     else setSetting(el.dataset.setting, el.value.trim());
   });
   sd.addEventListener('input', e => {
     const el = e.target;
     if (el.type === 'range' && el.dataset.setting === 'fontSize') setSetting('fontSize', el.value);
+    if (el.id === 'customCssText') {   // preview as you type, without re-rendering the chat
+      settings.customCss = el.value.slice(0, CUSTOM_CSS_MAX);
+      saveSettings(); applyCustomCss(); syncSettingsUI();
+    }
   });
+  $('#btnCssClear').addEventListener('click', () => { $('#customCssText').value = ''; settings.customCss = ''; saveSettings(); applyCustomCss(); syncSettingsUI(); });
   $('#btnUpTest').addEventListener('click', testUploadServer);
 
   // Global keys
@@ -650,7 +688,7 @@ function init() {
       if (last) { b.lastReadId = last.id; b.firstLineUnread = false; }
     } else {
       S.awayMarker = false;
-      b.unread = 0; b.mentions = 0;
+      markRead(b);
       closeNotifications(b);
       renderSidebar(); updateTitle();
       markReadSoon(b);
