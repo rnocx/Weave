@@ -219,11 +219,7 @@ function renderMessages({ follow = false, anchor = null } = {}) {
     return;
   }
   updateJump();
-  if (follow) {
-    snapToBottom(box);
-    return;
-  }
-  const mk = useMarker && $('.marker', box);
+  const mk = !follow && useMarker && $('.marker', box);
   if (mk && mk.offsetTop < box.scrollHeight - box.clientHeight) {
     // Put the "New" marker near the top if there's a lot of unread text.
     box.scrollTop = Math.max(0, mk.offsetTop - box.clientHeight * 0.3);
@@ -275,7 +271,6 @@ function appendLine(l) {
   }
   for (const t of tail) art.has(t.id) ? S.ctx.art.add(t.id) : S.ctx.art.delete(t.id);
   box.insertAdjacentHTML('beforeend', lineHtml(S.ctx, l));
-  box.lastElementChild.classList.add('live');   // real height now, so the bottom scroll below lands
   if (fitMessageColumns(b, [l], true)) restoreScrollAnchor(anchor);
   if (isHit) { markRow(box.lastElementChild, S.search.q); updateSearchUI(); }
   // Keep the DOM bounded on busy buffers: re-window once it has grown well
@@ -307,10 +302,6 @@ function restoreScrollAnchor(a) {
     if (!r) return;
     share = 0;
   }
-  // Off-screen rows are only size estimates (content-visibility). Lay them
-  // all out once so positions are exact; `contain-intrinsic-size: auto`
-  // then remembers the real sizes, so nothing shifts afterwards.
-  box.classList.add('measuring');
   // Keep the same share of that message visible, even if its height changed
   // (e.g. denser layout), rather than the same pixel offset.
   const rr = r.getBoundingClientRect();
@@ -318,7 +309,6 @@ function restoreScrollAnchor(a) {
   // Round towards the anchor: rounding the other way lets the previous
   // message peek in by a pixel and become the top one.
   box.scrollTop = Math.ceil(box.scrollTop + rr.top - box.getBoundingClientRect().top - off);
-  box.classList.remove('measuring');
   S.pinned = false;
   updateJump();
 }
@@ -458,9 +448,7 @@ function goToHit(i) {
   if (row) {
     row.classList.add('hit-current');
     const box = $('#msgs');
-    box.classList.add('measuring');   // exact positions, not content-visibility estimates
     row.scrollIntoView({ block: 'center' });
-    box.classList.remove('measuring');
     S.pinned = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     updateJump();
   }

@@ -15,13 +15,12 @@ Older entries are grouped by date. macOS release builds use the same version.
   after a line changed or a setting was toggled, could throw you back to the
   "New" marker. On a busy buffer with an old marker this could happen on every
   new line.
-- Make Jump to latest reach the very bottom on desktop, where it could stop
-  short.
+- Stay at the very bottom on desktop, Safari included, when a long message
+  arrives or you use Jump to latest.
 - Stay at the bottom after a reconnect or a WeeChat upgrade, even when the
   read marker is old.
 - Keep your place when scrolled up in a busy buffer, or when the message at the
   top of the view gets hidden.
-- Stay at the very bottom on desktop when a long message arrives.
 
 ## 1.3.1 — 2026-12-13
 

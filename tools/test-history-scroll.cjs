@@ -5,7 +5,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 
 // Lines of uneven height and the reader's state, for the checks below.
 async function setUp(page) {
@@ -34,9 +34,7 @@ async function setUp(page) {
     };
     t.read = id => {
       const box = document.querySelector('#msgs');
-      box.classList.add('measuring');
       box.scrollTop += box.querySelector(`.row[data-id="${id}"]`).getBoundingClientRect().top - box.getBoundingClientRect().top + 5;
-      box.classList.remove('measuring');
       S.pinned = false;
     };
     t.hide = async id => {
@@ -137,8 +135,16 @@ async function checkLongLiveLines(page) {
   }
 }
 
-async function main() {
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+// Safari handles off-screen rows differently from Chrome, so both run every check.
+const ENGINES = {
+  Chrome: () => chromium.launch({ channel: 'chrome', headless: true }),
+  WebKit: () => webkit.launch({ headless: true }).catch(error => {
+    throw new Error(`WebKit did not start. Install it with: npx playwright install webkit\n${error.message}`);
+  }),
+};
+
+async function run(engine) {
+  const browser = await ENGINES[engine]();
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route(/^https?:/, route => route.abort());
@@ -216,7 +222,7 @@ async function main() {
     const cachedAfter = await page.evaluate(() => historyTest.position());
     assert.equal(cachedAfter.id, cachedBefore.id, 'expanding cached history must preserve the visible message');
     assert.ok(Math.abs(cachedAfter.offset - cachedBefore.offset) <= 1);
-    assert.equal(await page.locator('.row[data-id]').first().evaluate(row => getComputedStyle(row).contentVisibility), 'visible', 'touch scrolling must use real message heights');
+    assert.equal(await page.locator('.row[data-id]').first().evaluate(row => getComputedStyle(row).contentVisibility), 'visible', 'touch chat rows must use real message heights');
     // Redraws while following the bottom must not jump back to an old read marker.
     await page.evaluate(() => {
       request = () => Promise.resolve({ body: null });
@@ -322,7 +328,7 @@ async function main() {
     await checkRenderWindow(page);
     await checkHiddenTopRow(page);
 
-    // Desktop sizes off-screen rows by estimate, so check the bottom after the layout settles.
+    // Check the desktop layout too, after it has had time to settle.
     {
       const desktop = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await desktop.route(/^https?:/, route => route.abort());
@@ -368,9 +374,12 @@ async function main() {
       await checkRenderWindow(desktop);
       await checkHiddenTopRow(desktop);
       await checkLongLiveLines(desktop);
+      assert.equal(await desktop.locator('#msgs .row[data-id]').first().evaluate(row => getComputedStyle(row).contentVisibility), 'visible', 'desktop chat rows must use real message heights');
       await desktop.close();
     }
-    console.log('History scrolling: visible anchor, concurrent live messages, bottom-following, cached history, touch row heights, redraws past an old read marker, opening at the marker or latest, reconnects, and readers outside the render window passed.');
+    console.log(`History scrolling (${engine}): visible anchor, concurrent live messages, bottom-following, cached history, touch row heights, redraws past an old read marker, opening at the marker or latest, reconnects, and readers outside the render window passed.`);
   } finally { await browser.close(); }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+for (const engine of Object.keys(ENGINES)) {
+  run(engine).catch(error => { console.error(`${engine}:`, error.message); process.exitCode = 1; });
+}
