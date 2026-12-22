@@ -158,7 +158,7 @@ function lineHtml(ctx, l) {
   return html + `<div class="${cls}" data-id="${esc(l.id)}">${ts}<span class="pf">${pf}</span><span class="tx">${tx}</span></div>`;
 }
 
-function renderMessages() {
+function renderMessages({ follow = false, anchor = null } = {}) {
   const box = $('#msgs');
   const b = activeBuf();
   if (!b) return renderEmpty();
@@ -168,15 +168,26 @@ function renderMessages() {
   const lines = b.type === 'free' ? [...b.lines].sort((x, y) => x.y - y.y) : b.lines;
   const markerId = b.lastReadId;
   const markerIdx = b.firstLineUnread ? 0 : markerId != null ? lines.findIndex(l => l.id > markerId) : -1;
-  const useMarker = markerIdx >= 0;
+  let useMarker = markerIdx >= 0;
   // Render only the newest `renderCount` visible messages (plus the read
-  // marker if it's further back); scrolling up reveals more.
+  // marker if it's further back); scrolling up reveals more. When following
+  // the bottom the window isn't stretched back to the marker.
   let start = 0;
   if (b.type !== 'free') {
     for (let i = lines.length - 1, n = 0; i >= 0; i--) {
       if (shownLine(b, lines[i]) && ++n > b.renderCount) { start = i + 1; break; }
     }
-    if (useMarker && markerIdx < start) start = Math.max(0, markerIdx - 5);
+    if (useMarker && markerIdx < start) {
+      if (follow) useMarker = false;   // else "New" would land on the first rendered line
+      else start = Math.max(0, markerIdx - 5);
+    }
+    // Keep the message being read, even after newer lines pushed it out. The
+    // count has to grow too, or loadOlder() would make no progress.
+    const at = !follow && anchor ? lines.findIndex(l => String(l.id) === anchor.id) : -1;
+    if (at >= 0 && at < start) {
+      start = Math.max(0, at - 50);
+      b.renderCount = Math.max(b.renderCount, lines.slice(start).filter(l => shownLine(b, l)).length);
+    }
   }
   b.renderStart = start;
   let html = '';
@@ -208,6 +219,10 @@ function renderMessages() {
     return;
   }
   updateJump();
+  if (follow) {
+    snapToBottom(box);
+    return;
+  }
   const mk = useMarker && $('.marker', box);
   if (mk && mk.offsetTop < box.scrollHeight - box.clientHeight) {
     // Put the "New" marker near the top if there's a lot of unread text.
@@ -230,9 +245,7 @@ function scheduleRerender() {
       revealFreeSelection();
       return;
     }
-    const anchor = captureScrollAnchor();
-    renderMessages();
-    restoreScrollAnchor(anchor);
+    rerenderKeepingPosition();
   });
 }
 
@@ -262,11 +275,12 @@ function appendLine(l) {
   }
   for (const t of tail) art.has(t.id) ? S.ctx.art.add(t.id) : S.ctx.art.delete(t.id);
   box.insertAdjacentHTML('beforeend', lineHtml(S.ctx, l));
+  box.lastElementChild.classList.add('live');   // real height now, so the bottom scroll below lands
   if (fitMessageColumns(b, [l], true)) restoreScrollAnchor(anchor);
   if (isHit) { markRow(box.lastElementChild, S.search.q); updateSearchUI(); }
   // Keep the DOM bounded on busy buffers: re-window once it has grown well
   // past the render window (only while following the bottom).
-  if ((S.pinned || atBottom) && box.childElementCount > b.renderCount * 1.6 + 50) { renderMessages(); return; }
+  if ((S.pinned || atBottom) && box.childElementCount > b.renderCount * 1.6 + 50) { renderMessages({ follow: true }); return; }
   if (S.pinned || atBottom) { box.scrollTop = box.scrollHeight; S.pinned = true; }
   else { S.newCount++; updateJump(); }
 }
@@ -286,8 +300,13 @@ function captureScrollAnchor() {
 function restoreScrollAnchor(a) {
   if (!a) return;
   const box = $('#msgs');
-  const r = box.querySelector(`.row[data-id="${CSS.escape(a.id)}"]`);
-  if (!r) return;
+  let r = box.querySelector(`.row[data-id="${CSS.escape(a.id)}"]`), share = a.h ? a.off / a.h : null;
+  if (!r) {   // hidden since: line ids only grow, so take the next one
+    const rows = [...box.querySelectorAll('.row[data-id]')];
+    r = rows.find(row => Number(row.dataset.id) > Number(a.id)) || rows.at(-1);
+    if (!r) return;
+    share = 0;
+  }
   // Off-screen rows are only size estimates (content-visibility). Lay them
   // all out once so positions are exact; `contain-intrinsic-size: auto`
   // then remembers the real sizes, so nothing shifts afterwards.
@@ -295,7 +314,7 @@ function restoreScrollAnchor(a) {
   // Keep the same share of that message visible, even if its height changed
   // (e.g. denser layout), rather than the same pixel offset.
   const rr = r.getBoundingClientRect();
-  const off = a.h ? a.off / a.h * rr.height : a.off;
+  const off = share == null ? a.off : share * rr.height;
   // Round towards the anchor: rounding the other way lets the previous
   // message peek in by a pixel and become the top one.
   box.scrollTop = Math.ceil(box.scrollTop + rr.top - box.getBoundingClientRect().top - off);
@@ -307,9 +326,8 @@ function restoreScrollAnchor(a) {
 function rerenderKeepingPosition() {
   const pinned = S.pinned;
   const anchor = captureScrollAnchor();
-  renderMessages();
-  if (pinned) scrollToBottom();
-  else restoreScrollAnchor(anchor);
+  renderMessages({ follow: pinned, anchor });
+  restoreScrollAnchor(anchor);
 }
 
 async function loadOlder() {
@@ -393,11 +411,7 @@ function closeSearch({ render = true } = {}) {
   $('#searchBar').hidden = true;
   $('#searchInput').value = '';
   $('#btnSearch').classList.remove('on');
-  if (render && hadQuery && activeBuf()) {
-    const anchor = captureScrollAnchor();
-    renderMessages();
-    restoreScrollAnchor(anchor);
-  }
+  if (render && hadQuery && activeBuf()) rerenderKeepingPosition();
   if (render && !matchMedia('(hover: none)').matches) $('#input').focus({ preventScroll: true });
 }
 
@@ -421,7 +435,7 @@ function runSearch() {
   S.search.q = q;
   S.search.hits = q ? computeHits(b, q) : [];
   S.search.idx = S.search.hits.length - 1;   // start at the newest match
-  renderMessages();
+  rerenderKeepingPosition();
   if (S.search.idx >= 0) goToHit(S.search.idx); else updateSearchUI();
 }
 
@@ -513,6 +527,6 @@ async function searchOlder() {
   btn.textContent = 'Search older';
   if (!S.search || activeBuf() !== b) return;
   refreshSearchHits(b);
-  renderMessages();
+  rerenderKeepingPosition();
   if (S.search.idx >= 0) goToHit(S.search.idx); else updateSearchUI();
 }

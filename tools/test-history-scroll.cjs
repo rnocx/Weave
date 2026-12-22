@@ -7,6 +7,136 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
+// Lines of uneven height and the reader's state, for the checks below.
+async function setUp(page) {
+  await page.evaluate(() => {
+    Object.assign(settings, { syncRead: false, syncCurrent: false, typing: false, media: false, openAtMarker: true });
+    const t = window.scrollTest = {};
+    t.line = id => ({ id, date: '2026-11-27T10:00:00Z', prefix: `nick${id % 5}`,
+      message: (`Message ${id}: varying lengths keep estimated heights from hiding scroll shifts. `).repeat(id % 4 + 1),
+      tags: ['irc_privmsg', `nick_nick${id % 5}`] });
+    t.lines = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => t.line(i + from));
+    t.raw = lines => ({ id: 're', number: 1, name: 'test.#re', short_name: '#re', type: 'formatted',
+      local_variables: { plugin: 'test', type: 'channel' }, lines });
+    t.wait = () => new Promise(resolve => setTimeout(resolve, 150));
+    t.open = lines => {
+      S.buffers.clear();
+      const b = makeBuffer(t.raw(lines));
+      b.lazy = false;
+      S.buffers.set(b.id, b); S.active = b.id; S.connected = true;
+      showScreen('chat'); renderHeader(); renderMessages();
+      return b;
+    };
+    t.top = () => {
+      const box = document.querySelector('#msgs'), top = box.getBoundingClientRect().top;
+      const row = [...box.querySelectorAll('.row[data-id]')].find(r => r.getBoundingClientRect().bottom > top);
+      return { id: row.dataset.id, offset: row.getBoundingClientRect().top - top };
+    };
+    t.read = id => {
+      const box = document.querySelector('#msgs');
+      box.classList.add('measuring');
+      box.scrollTop += box.querySelector(`.row[data-id="${id}"]`).getBoundingClientRect().top - box.getBoundingClientRect().top + 5;
+      box.classList.remove('measuring');
+      S.pinned = false;
+    };
+    t.hide = async id => {
+      handleEvent({ event_name: 'buffer_line_data_changed', buffer_id: 're', body: { ...t.line(id), displayed: false } });
+      await t.wait();
+    };
+  });
+}
+
+// A reconnect reloads every buffer while the relay still has an old read marker.
+async function checkReconnect(page) {
+  await setUp(page);
+  for (const reader of ['at the bottom', 'scrolled up', 'first load']) {
+    const result = await page.evaluate(async reader => {
+      const t = scrollTest, history = t.lines(301, 500);
+      const raw = lines => ({ ...t.raw(lines), last_read_line_id: 350 });
+      let reply;
+      // Only hold back the history request. Timers send others meanwhile.
+      request = (method, url) => url.includes('&nicks=true') ? new Promise(resolve => { reply = resolve; }) : Promise.resolve({ body: null });
+      S.buffers.clear(); S.active = null; S.connected = true;
+      if (reader === 'first load') store.set('lastBuffer', 'test.#re');
+      else {
+        t.open(history);
+        scrollToBottom();
+        if (reader === 'scrolled up') t.read(400);
+        await t.wait();
+      }
+      const state = () => {
+        const box = document.querySelector('#msgs'), marker = box.querySelector('.marker');
+        const top = marker ? marker.getBoundingClientRect().top - box.getBoundingClientRect().top : -1;
+        return { pinned: S.pinned, bottom: box.scrollHeight - box.scrollTop - box.clientHeight < 2,
+          markerInView: top >= 0 && top < box.clientHeight };
+      };
+      // A short preview leaves the others unscrolled until the history arrives.
+      onBuffersLoaded([raw(reader === 'at the bottom' ? history.slice(-30) : [history[195], history[199]])]);
+      await t.wait();
+      const preview = state();
+      reply({ body: raw(history) });
+      await S.buffers.get('re').loading;
+      await t.wait();
+      return { preview, loaded: state() };
+    }, reader);
+    if (reader === 'at the bottom') {
+      for (const state of [result.preview, result.loaded]) {
+        assert.deepEqual([state.pinned, state.bottom], [true, true], 'a reconnect must keep a reader at the bottom');
+      }
+    } else {
+      assert.deepEqual(result.loaded, { pinned: false, bottom: false, markerInView: true }, `${reader}: open at the marker`);
+    }
+  }
+}
+
+async function checkRenderWindow(page) {
+  await setUp(page);
+  await page.evaluate(() => { scrollTest.open(scrollTest.lines(1, 600)); scrollTest.read(103); });
+  await page.waitForTimeout(150);
+  await page.evaluate(() => {
+    for (let id = 601; id <= 1300; id++) handleEvent({ event_name: 'buffer_line_added', buffer_id: 're', body: scrollTest.line(id) });
+  });
+  const before = await page.evaluate(() => scrollTest.top());
+  await page.evaluate(() => scrollTest.hide(1299));
+  const after = await page.evaluate(() => scrollTest.top());
+  assert.equal(after.id, before.id, 'a redraw must keep a message that has left the render window');
+  assert.ok(Math.abs(after.offset - before.offset) <= 2, `message moved by ${after.offset - before.offset}px`);
+  const firstId = () => page.evaluate(() => Number(document.querySelector('#msgs .row[data-id]').dataset.id));
+  const first = await firstId();
+  await page.evaluate(async () => { document.querySelector('#msgs').scrollTop = 0; S.pinned = false; await loadOlder(); });
+  await page.waitForTimeout(150);
+  assert.ok(await firstId() < first, 'older messages must still load afterwards');
+}
+
+async function checkHiddenTopRow(page) {
+  await setUp(page);
+  await page.evaluate(() => { scrollTest.open(scrollTest.lines(1, 200)); scrollTest.read(100); });
+  await page.waitForTimeout(150);
+  const before = await page.evaluate(() => scrollTest.top());
+  await page.evaluate(id => scrollTest.hide(id), Number(before.id));
+  const after = await page.evaluate(() => scrollTest.top());
+  assert.equal(after.id, String(Number(before.id) + 1), 'stay next to a top message that gets hidden');
+  assert.ok(Math.abs(after.offset) <= 2, `next message is ${after.offset}px from the top`);
+}
+
+// Long new messages must not end up taller than the space scrolled for them.
+async function checkLongLiveLines(page) {
+  await setUp(page);
+  await page.evaluate(() => { scrollTest.open(scrollTest.lines(1, 300)); scrollToBottom(); });
+  await page.waitForTimeout(150);
+  for (let id = 301; id <= 315; id++) {
+    const result = await page.evaluate(async id => {
+      const line = scrollTest.line(id);
+      if (id % 3 === 0) line.message = 'A long message that wraps onto a great many lines. '.repeat(30);
+      handleEvent({ event_name: 'buffer_line_added', buffer_id: 're', body: line });
+      await scrollTest.wait();
+      const box = document.querySelector('#msgs');
+      return { pinned: S.pinned, gap: box.scrollHeight - box.scrollTop - box.clientHeight };
+    }, id);
+    assert.ok(result.pinned && result.gap < 2, `line ${id} left the reader ${result.gap}px above the bottom, pinned ${result.pinned}`);
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
@@ -87,7 +217,160 @@ async function main() {
     assert.equal(cachedAfter.id, cachedBefore.id, 'expanding cached history must preserve the visible message');
     assert.ok(Math.abs(cachedAfter.offset - cachedBefore.offset) <= 1);
     assert.equal(await page.locator('.row[data-id]').first().evaluate(row => getComputedStyle(row).contentVisibility), 'visible', 'touch scrolling must use real message heights');
-    console.log('History scrolling: visible anchor, concurrent live messages, bottom-following, cached history, and touch row heights passed.');
+    // Redraws while following the bottom must not jump back to an old read marker.
+    await page.evaluate(() => {
+      request = () => Promise.resolve({ body: null });
+      historyTest.gap = () => { const box = document.querySelector('#msgs'); return box.scrollHeight - box.scrollTop - box.clientHeight; };
+      historyTest.frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      // A reader who has scrolled past an old marker down to the latest message.
+      historyTest.follow = (lastReadId = 350) => { const b = historyTest.reset(); b.lastReadId = lastReadId; scrollToBottom(); return b; };
+      historyTest.hide = async id => {
+        handleEvent({ event_name: 'buffer_line_data_changed', buffer_id: 'history-test', body: { ...historyTest.line(id), displayed: false } });
+        await historyTest.frame();
+      };
+      historyTest.state = () => ({ pinned: S.pinned, bottom: historyTest.gap() < 2 });
+    });
+    const following = { pinned: true, bottom: true };
+    {
+      const state = await page.evaluate(async () => { historyTest.follow(); await historyTest.hide(499); return historyTest.state(); });
+      assert.deepEqual(state, following, 'a changed line must not move a reader at the bottom');
+    }
+    {
+      const result = await page.evaluate(() => {
+        historyTest.follow();
+        const original = renderMessages;
+        let rebuilds = 0, mostRows = 0, lost = null;
+        renderMessages = (...args) => { rebuilds++; return original(...args); };
+        try {
+          for (let id = 501; id <= 1400 && !lost; id++) {
+            handleEvent({ event_name: 'buffer_line_added', buffer_id: 'history-test', body: historyTest.line(id) });
+            mostRows = Math.max(mostRows, document.querySelectorAll('#msgs .row').length);
+            if (!S.pinned || historyTest.gap() >= 2) lost = id;
+          }
+        } finally { renderMessages = original; }
+        return { lost, rebuilds, mostRows, markers: document.querySelectorAll('#msgs .marker').length };
+      });
+      assert.equal(result.lost, null, `new line ${result.lost} moved a reader off the bottom`);
+      assert.ok(result.mostRows <= 900, `DOM grew to ${result.mostRows} rows`);
+      assert.ok(result.rebuilds >= 1 && result.rebuilds <= 3, `${result.rebuilds} full rebuilds for 900 lines`);
+      assert.equal(result.markers, 0, 'no marker once it is outside the rendered window');
+    }
+    {
+      const result = await page.evaluate(async () => {
+        historyTest.follow(450);
+        await historyTest.hide(499);
+        return { ...historyTest.state(), before: document.querySelector('#msgs .marker')?.nextElementSibling.dataset.id };
+      });
+      assert.deepEqual(result, { ...following, before: '451' }, 'keep a marker that is inside the window');
+    }
+    {
+      await page.evaluate(() => { historyTest.follow(); document.querySelector('#msgs').scrollTop = 400; S.pinned = false; });
+      await page.waitForTimeout(100);
+      const before = await page.evaluate(() => historyTest.position());
+      await page.evaluate(() => historyTest.hide(499));
+      const after = await page.evaluate(() => historyTest.position());
+      assert.equal(after.id, before.id, 'a changed line must preserve the visible message');
+      assert.ok(Math.abs(after.offset - before.offset) <= 1);
+    }
+
+    // Opening a buffer goes to the marker or to the latest message, as set.
+    for (const openAtMarker of [true, false]) {
+      for (const lazy of [false, true]) {
+        const result = await page.evaluate(async ({ openAtMarker, lazy }) => {
+          settings.openAtMarker = openAtMarker;
+          const lines = Array.from({ length: 200 }, (_, i) => historyTest.line(i + 301));
+          const b = makeBuffer({ id: 'open-test', number: 2, name: 'test.#open', short_name: '#open',
+            type: 'formatted', local_variables: { plugin: 'test', type: 'channel' },
+            last_read_line_id: 350, lines: lazy ? [lines[195], lines[199]] : lines });
+          b.lazy = lazy;
+          S.buffers.set(b.id, b); S.active = 'history-test';
+          request = () => Promise.resolve({ body: { last_read_line_id: 350, lines } });
+          activate(b.id);
+          await b.loading;
+          await historyTest.frame();
+          const box = document.querySelector('#msgs'), marker = box.querySelector('.marker');
+          const top = marker.getBoundingClientRect().top - box.getBoundingClientRect().top;
+          return { ...historyTest.state(), rows: box.querySelectorAll('.row').length, markerInView: top >= 0 && top < box.clientHeight };
+        }, { openAtMarker, lazy });
+        assert.deepEqual(result, { pinned: !openAtMarker, bottom: !openAtMarker, rows: 200, markerInView: openAtMarker },
+          `open ${lazy ? 'a lazy' : 'a loaded'} buffer with openAtMarker ${openAtMarker}`);
+      }
+    }
+    await page.evaluate(() => { settings.openAtMarker = true; request = () => Promise.resolve({ body: null }); });
+    {
+      const states = await page.evaluate(() => {
+        historyTest.follow();
+        const states = [];
+        for (const on of [false, true]) { settings.groupMessages = on; applySettings(); states.push(historyTest.state()); }
+        return states;
+      });
+      assert.deepEqual(states, [following, following], 'changing a setting must keep a reader at the bottom');
+    }
+    {
+      const state = await page.evaluate(() => {
+        historyTest.follow();
+        openSearch();
+        document.querySelector('#searchInput').value = 'message';
+        runSearch();
+        scrollToBottom();
+        closeSearch();
+        return historyTest.state();
+      });
+      assert.deepEqual(state, following, 'closing a search must keep a reader at the bottom');
+    }
+    await checkReconnect(page);
+    await checkRenderWindow(page);
+    await checkHiddenTopRow(page);
+
+    // Desktop sizes off-screen rows by estimate, so check the bottom after the layout settles.
+    {
+      const desktop = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      await desktop.route(/^https?:/, route => route.abort());
+      await desktop.goto(pathToFileURL(path.resolve(__dirname, '../index.html')).href);
+      const state = await desktop.evaluate(async () => {
+        Object.assign(settings, { syncRead: false, syncCurrent: false, typing: false, media: false });
+        const line = id => ({ id, date: '2026-11-27T10:00:00Z', prefix: `nick${id % 5}`,
+          message: (`Message ${id}: varying lengths keep estimated heights from hiding scroll shifts. `).repeat(id % 4 + 1),
+          tags: ['irc_privmsg', `nick_nick${id % 5}`] });
+        const b = makeBuffer({ id: 'desktop-test', number: 1, name: 'test.#desktop', short_name: '#desktop',
+          type: 'formatted', local_variables: { plugin: 'test', type: 'channel' },
+          lines: Array.from({ length: 200 }, (_, i) => line(i + 301)) });
+        b.lazy = false; b.lastReadId = 350;
+        S.buffers.set(b.id, b); S.active = b.id; S.connected = true;
+        showScreen('chat'); renderHeader(); renderMessages(); scrollToBottom();
+        await new Promise(resolve => setTimeout(resolve, 200));
+        handleEvent({ event_name: 'buffer_line_data_changed', buffer_id: b.id, body: { ...line(499), displayed: false } });
+        await new Promise(resolve => setTimeout(resolve, 200));
+        const box = document.querySelector('#msgs');
+        return { pinned: S.pinned, bottom: box.scrollHeight - box.scrollTop - box.clientHeight < 2 };
+      });
+      assert.deepEqual(state, following, 'a redraw must keep a desktop reader at the bottom');
+      await desktop.evaluate(async () => {
+        const line = id => ({ id, date: '2026-11-27T10:00:00Z', prefix: `nick${id % 5}`,
+          message: (`Message ${id}: varying lengths keep estimated heights from hiding scroll shifts. `).repeat(id % 4 + 1),
+          tags: ['irc_privmsg', `nick_nick${id % 5}`] });
+        const b = makeBuffer({ id: 'jump-test', number: 2, name: 'test.#jump', short_name: '#jump',
+          type: 'formatted', local_variables: { plugin: 'test', type: 'channel' },
+          last_read_line_id: 50, lines: Array.from({ length: 400 }, (_, i) => line(i + 1)) });
+        b.lazy = false;
+        S.buffers.set(b.id, b); S.connected = false;
+        activate(b.id);
+        await new Promise(resolve => setTimeout(resolve, 200));
+      });
+      await desktop.click('#jump');
+      await desktop.waitForTimeout(200);
+      const jumped = await desktop.evaluate(() => {
+        const box = document.querySelector('#msgs');
+        return { pinned: S.pinned, bottom: box.scrollHeight - box.scrollTop - box.clientHeight < 2 };
+      });
+      assert.deepEqual(jumped, following, 'jump to latest must reach the bottom on desktop');
+      await checkReconnect(desktop);
+      await checkRenderWindow(desktop);
+      await checkHiddenTopRow(desktop);
+      await checkLongLiveLines(desktop);
+      await desktop.close();
+    }
+    console.log('History scrolling: visible anchor, concurrent live messages, bottom-following, cached history, touch row heights, redraws past an old read marker, opening at the marker or latest, reconnects, and readers outside the render window passed.');
   } finally { await browser.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

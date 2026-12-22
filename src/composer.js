@@ -279,9 +279,16 @@ function onInputKeydown(e) {
   }
 }
 
-function scrollToBottom() {
-  const box = $('#msgs');
+// Lays out every row first. With size estimates the bottom shifts a frame later
+// and the reader is left short of it.
+function snapToBottom(box) {
+  box.classList.add('measuring');
   box.scrollTop = box.scrollHeight;
+  box.classList.remove('measuring');
+}
+
+function scrollToBottom() {
+  snapToBottom($('#msgs'));
   S.pinned = true; S.newCount = 0;
   updateJump();
 }

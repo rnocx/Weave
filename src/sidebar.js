@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    Buffer switching
    ═══════════════════════════════════════════════════════════════════════════ */
-function activate(id, { force = false } = {}) {
+function activate(id, { force = false, follow = false } = {}) {
   const b = S.buffers.get(id);
   if (!b) return;
   const prev = S.buffers.get(S.active);
@@ -25,7 +25,8 @@ function activate(id, { force = false } = {}) {
   $('#input').value = b.draft || '';
   autosize();
   renderHeader();
-  renderMessages();
+  b.openAtEnd = follow || !settings.openAtMarker;   // ensureLoaded() renders again with this
+  renderMessages({ follow: b.openAtEnd });
   renderNicklist();
   renderComposer();
   renderSidebar();

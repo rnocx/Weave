@@ -4,6 +4,25 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
+## Unreleased
+
+### Added
+- Add a setting, Open at the read marker, under Chat & buffers. It is on by
+  default. Turn it off to open a buffer at its latest message.
+
+### Fixed
+- Stay at the bottom while reading the latest messages. A redraw, for example
+  after a line changed or a setting was toggled, could throw you back to the
+  "New" marker. On a busy buffer with an old marker this could happen on every
+  new line.
+- Make Jump to latest reach the very bottom on desktop, where it could stop
+  short.
+- Stay at the bottom after a reconnect or a WeeChat upgrade, even when the
+  read marker is old.
+- Keep your place when scrolled up in a busy buffer, or when the message at the
+  top of the view gets hidden.
+- Stay at the very bottom on desktop when a long message arrives.
+
 ## 1.3.1 — 2026-12-13
 
 ### Added

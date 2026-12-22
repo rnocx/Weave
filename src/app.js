@@ -474,7 +474,7 @@ function init() {
   $('#searchOnly').addEventListener('click', () => {
     if (!S.search) return;
     S.search.only = !S.search.only;
-    renderMessages();
+    rerenderKeepingPosition();
     if (S.search.idx >= 0) goToHit(S.search.idx); else updateSearchUI();
   });
 

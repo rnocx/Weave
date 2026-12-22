@@ -462,7 +462,7 @@ mark.hl-q{background:color-mix(in srgb,var(--warn) 42%,transparent);color:inheri
   align-items:baseline;position:relative;content-visibility:auto;contain-intrinsic-size:auto 26px}
 .row:hover{background:var(--bg-hover)}
 .row.first{margin-top:var(--group-gap)}
-.msgs.measuring .row{content-visibility:visible}
+.msgs.measuring .row,.row.live{content-visibility:visible}
 .ts{font-family:var(--font-ui);font-size:.76em;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;user-select:none}
 .row.cont .ts{opacity:0}
 .row.cont:hover .ts{opacity:1}

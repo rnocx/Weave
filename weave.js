@@ -184,7 +184,7 @@ const THEMES = {
 const ACCENTS = { indigo: '#6470f3', violet: '#8b5cf6', teal: '#119e9e', green: '#2f9e62', amber: '#d98a10', rose: '#e0527a', slate: '#64748b' };
 const DEFAULTS = {
   theme: 'system', darkTheme: 'weave', lightTheme: 'weave', accent: 'auto', font: 'sans', fontSize: '14', density: 'comfortable', clock: '24',
-  compactTitlebar: true, macBlockCaret: false, groupMessages: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
+  compactTitlebar: true, macBlockCaret: false, groupMessages: true, openAtMarker: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
   notify: false, notificationSound: false, unreadOnly: false, nextActivityButton: false, warnDuplicateLinks: true, terminalKeys: false, typing: true, syncRead: true, syncCurrent: false, saveHistory: true,
   privatebinUrl: 'https://0bin.ch/', customCss: '', customCssOn: true,
   uploadBackend: PUBLIC ? 'off' : CONFIG.uploadBackend, litterboxTime: '24h', tmpfilesTime: '1h',
@@ -232,9 +232,10 @@ function applyCustomCss() {
   el.textContent = settings.customCssOn && !skip ? String(settings.customCss || '').slice(0, CUSTOM_CSS_MAX) : '';
 }
 function applySettings({ rerender = true } = {}) {
-  applyCustomCss();
-  // Note the message at the top before any setting changes the layout.
+  // Note the reading position before any setting changes the layout.
+  const pinned = S.pinned;
   const anchor = rerender && S.active ? captureScrollAnchor() : null;
+  applyCustomCss();
   const root = document.documentElement;
   const mode = effectiveMode();
   const palette = effectivePalette(mode);
@@ -254,7 +255,7 @@ function applySettings({ rerender = true } = {}) {
   timeFmt = null;
   if (modeChanged) { colorCache.clear(); fgCache.clear(); }
   if (rerender && S.active) {
-    renderMessages();
+    renderMessages({ follow: pinned, anchor });
     restoreScrollAnchor(anchor);
     renderNicklist();
     renderHeader();
@@ -1078,7 +1079,7 @@ function makeBuffer(raw, prev) {
     lastReadId: null, firstLineUnread: false, linesCount: null, linesFiltered: null,
     draft: '', filterBusy: false, filterEnabled: null, filterReadPromise: null, filterRefreshNeeded: false, filterRefreshPromise: null,
     fetched: 0, hasMore: false, loadingMore: false, renderCount: RENDER_WINDOW, renderStart: 0,
-    lazy: true, loading: null,
+    lazy: true, loading: null, openAtEnd: false,
   };
   updateBufferFields(b, raw);
   if (Array.isArray(raw.lines)) {
@@ -1164,7 +1165,7 @@ function ensureLoaded(b) {
     if (b.id === S.active) {
       refreshSearchHits(b);
       const anchor = captureScrollAnchor();
-      renderMessages();
+      renderMessages({ follow: b.openAtEnd, anchor });
       restoreScrollAnchor(anchor);
       renderNicklist();
       renderHeader();
@@ -1176,6 +1177,7 @@ function ensureLoaded(b) {
 function onBuffersLoaded(list) {
   const prevByName = new Map([...S.buffers.values()].map(b => [b.name, b]));
   const prevActive = S.active && S.buffers.get(S.active)?.name;
+  const wasAtBottom = !!prevActive && S.pinned;
   S.buffers.clear();
   for (const raw of list) {
     const b = makeBuffer(raw, prevByName.get(raw.name));
@@ -1188,7 +1190,7 @@ function onBuffersLoaded(list) {
     || S.buffers.values().next().value;
   S.active = null;
   renderSidebar();
-  if (target) activate(target.id, { force: true });
+  if (target) activate(target.id, { force: true, follow: wasAtBottom && target.name === prevActive });
   else renderEmpty();
   // After a WeeChat restart the previous buffer may only reappear once IRC
   // rejoins — go back to it then, unless the user has moved on.
@@ -1724,7 +1726,7 @@ function markReadSoon(b) {
 /* ═══════════════════════════════════════════════════════════════════════════
    Buffer switching
    ═══════════════════════════════════════════════════════════════════════════ */
-function activate(id, { force = false } = {}) {
+function activate(id, { force = false, follow = false } = {}) {
   const b = S.buffers.get(id);
   if (!b) return;
   const prev = S.buffers.get(S.active);
@@ -1748,7 +1750,8 @@ function activate(id, { force = false } = {}) {
   $('#input').value = b.draft || '';
   autosize();
   renderHeader();
-  renderMessages();
+  b.openAtEnd = follow || !settings.openAtMarker;   // ensureLoaded() renders again with this
+  renderMessages({ follow: b.openAtEnd });
   renderNicklist();
   renderComposer();
   renderSidebar();
@@ -2235,7 +2238,7 @@ function lineHtml(ctx, l) {
   return html + `<div class="${cls}" data-id="${esc(l.id)}">${ts}<span class="pf">${pf}</span><span class="tx">${tx}</span></div>`;
 }
 
-function renderMessages() {
+function renderMessages({ follow = false, anchor = null } = {}) {
   const box = $('#msgs');
   const b = activeBuf();
   if (!b) return renderEmpty();
@@ -2245,15 +2248,26 @@ function renderMessages() {
   const lines = b.type === 'free' ? [...b.lines].sort((x, y) => x.y - y.y) : b.lines;
   const markerId = b.lastReadId;
   const markerIdx = b.firstLineUnread ? 0 : markerId != null ? lines.findIndex(l => l.id > markerId) : -1;
-  const useMarker = markerIdx >= 0;
+  let useMarker = markerIdx >= 0;
   // Render only the newest `renderCount` visible messages (plus the read
-  // marker if it's further back); scrolling up reveals more.
+  // marker if it's further back); scrolling up reveals more. When following
+  // the bottom the window isn't stretched back to the marker.
   let start = 0;
   if (b.type !== 'free') {
     for (let i = lines.length - 1, n = 0; i >= 0; i--) {
       if (shownLine(b, lines[i]) && ++n > b.renderCount) { start = i + 1; break; }
     }
-    if (useMarker && markerIdx < start) start = Math.max(0, markerIdx - 5);
+    if (useMarker && markerIdx < start) {
+      if (follow) useMarker = false;   // else "New" would land on the first rendered line
+      else start = Math.max(0, markerIdx - 5);
+    }
+    // Keep the message being read, even after newer lines pushed it out. The
+    // count has to grow too, or loadOlder() would make no progress.
+    const at = !follow && anchor ? lines.findIndex(l => String(l.id) === anchor.id) : -1;
+    if (at >= 0 && at < start) {
+      start = Math.max(0, at - 50);
+      b.renderCount = Math.max(b.renderCount, lines.slice(start).filter(l => shownLine(b, l)).length);
+    }
   }
   b.renderStart = start;
   let html = '';
@@ -2285,6 +2299,10 @@ function renderMessages() {
     return;
   }
   updateJump();
+  if (follow) {
+    snapToBottom(box);
+    return;
+  }
   const mk = useMarker && $('.marker', box);
   if (mk && mk.offsetTop < box.scrollHeight - box.clientHeight) {
     // Put the "New" marker near the top if there's a lot of unread text.
@@ -2307,9 +2325,7 @@ function scheduleRerender() {
       revealFreeSelection();
       return;
     }
-    const anchor = captureScrollAnchor();
-    renderMessages();
-    restoreScrollAnchor(anchor);
+    rerenderKeepingPosition();
   });
 }
 
@@ -2339,11 +2355,12 @@ function appendLine(l) {
   }
   for (const t of tail) art.has(t.id) ? S.ctx.art.add(t.id) : S.ctx.art.delete(t.id);
   box.insertAdjacentHTML('beforeend', lineHtml(S.ctx, l));
+  box.lastElementChild.classList.add('live');   // real height now, so the bottom scroll below lands
   if (fitMessageColumns(b, [l], true)) restoreScrollAnchor(anchor);
   if (isHit) { markRow(box.lastElementChild, S.search.q); updateSearchUI(); }
   // Keep the DOM bounded on busy buffers: re-window once it has grown well
   // past the render window (only while following the bottom).
-  if ((S.pinned || atBottom) && box.childElementCount > b.renderCount * 1.6 + 50) { renderMessages(); return; }
+  if ((S.pinned || atBottom) && box.childElementCount > b.renderCount * 1.6 + 50) { renderMessages({ follow: true }); return; }
   if (S.pinned || atBottom) { box.scrollTop = box.scrollHeight; S.pinned = true; }
   else { S.newCount++; updateJump(); }
 }
@@ -2363,8 +2380,13 @@ function captureScrollAnchor() {
 function restoreScrollAnchor(a) {
   if (!a) return;
   const box = $('#msgs');
-  const r = box.querySelector(`.row[data-id="${CSS.escape(a.id)}"]`);
-  if (!r) return;
+  let r = box.querySelector(`.row[data-id="${CSS.escape(a.id)}"]`), share = a.h ? a.off / a.h : null;
+  if (!r) {   // hidden since: line ids only grow, so take the next one
+    const rows = [...box.querySelectorAll('.row[data-id]')];
+    r = rows.find(row => Number(row.dataset.id) > Number(a.id)) || rows.at(-1);
+    if (!r) return;
+    share = 0;
+  }
   // Off-screen rows are only size estimates (content-visibility). Lay them
   // all out once so positions are exact; `contain-intrinsic-size: auto`
   // then remembers the real sizes, so nothing shifts afterwards.
@@ -2372,7 +2394,7 @@ function restoreScrollAnchor(a) {
   // Keep the same share of that message visible, even if its height changed
   // (e.g. denser layout), rather than the same pixel offset.
   const rr = r.getBoundingClientRect();
-  const off = a.h ? a.off / a.h * rr.height : a.off;
+  const off = share == null ? a.off : share * rr.height;
   // Round towards the anchor: rounding the other way lets the previous
   // message peek in by a pixel and become the top one.
   box.scrollTop = Math.ceil(box.scrollTop + rr.top - box.getBoundingClientRect().top - off);
@@ -2384,9 +2406,8 @@ function restoreScrollAnchor(a) {
 function rerenderKeepingPosition() {
   const pinned = S.pinned;
   const anchor = captureScrollAnchor();
-  renderMessages();
-  if (pinned) scrollToBottom();
-  else restoreScrollAnchor(anchor);
+  renderMessages({ follow: pinned, anchor });
+  restoreScrollAnchor(anchor);
 }
 
 async function loadOlder() {
@@ -2470,11 +2491,7 @@ function closeSearch({ render = true } = {}) {
   $('#searchBar').hidden = true;
   $('#searchInput').value = '';
   $('#btnSearch').classList.remove('on');
-  if (render && hadQuery && activeBuf()) {
-    const anchor = captureScrollAnchor();
-    renderMessages();
-    restoreScrollAnchor(anchor);
-  }
+  if (render && hadQuery && activeBuf()) rerenderKeepingPosition();
   if (render && !matchMedia('(hover: none)').matches) $('#input').focus({ preventScroll: true });
 }
 
@@ -2498,7 +2515,7 @@ function runSearch() {
   S.search.q = q;
   S.search.hits = q ? computeHits(b, q) : [];
   S.search.idx = S.search.hits.length - 1;   // start at the newest match
-  renderMessages();
+  rerenderKeepingPosition();
   if (S.search.idx >= 0) goToHit(S.search.idx); else updateSearchUI();
 }
 
@@ -2590,7 +2607,7 @@ async function searchOlder() {
   btn.textContent = 'Search older';
   if (!S.search || activeBuf() !== b) return;
   refreshSearchHits(b);
-  renderMessages();
+  rerenderKeepingPosition();
   if (S.search.idx >= 0) goToHit(S.search.idx); else updateSearchUI();
 }
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -4040,9 +4057,16 @@ function onInputKeydown(e) {
   }
 }
 
-function scrollToBottom() {
-  const box = $('#msgs');
+// Lays out every row first. With size estimates the bottom shifts a frame later
+// and the reader is left short of it.
+function snapToBottom(box) {
+  box.classList.add('measuring');
   box.scrollTop = box.scrollHeight;
+  box.classList.remove('measuring');
+}
+
+function scrollToBottom() {
+  snapToBottom($('#msgs'));
   S.pinned = true; S.newCount = 0;
   updateJump();
 }
@@ -5775,7 +5799,7 @@ function init() {
   $('#searchOnly').addEventListener('click', () => {
     if (!S.search) return;
     S.search.only = !S.search.only;
-    renderMessages();
+    rerenderKeepingPosition();
     if (S.search.idx >= 0) goToHit(S.search.idx); else updateSearchUI();
   });
 

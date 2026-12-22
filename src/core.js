@@ -183,7 +183,7 @@ const THEMES = {
 const ACCENTS = { indigo: '#6470f3', violet: '#8b5cf6', teal: '#119e9e', green: '#2f9e62', amber: '#d98a10', rose: '#e0527a', slate: '#64748b' };
 const DEFAULTS = {
   theme: 'system', darkTheme: 'weave', lightTheme: 'weave', accent: 'auto', font: 'sans', fontSize: '14', density: 'comfortable', clock: '24',
-  compactTitlebar: true, macBlockCaret: false, groupMessages: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
+  compactTitlebar: true, macBlockCaret: false, groupMessages: true, openAtMarker: true, hideJoins: false, media: 'click', nicklist: true, privateAvatars: true,
   notify: false, notificationSound: false, unreadOnly: false, nextActivityButton: false, warnDuplicateLinks: true, terminalKeys: false, typing: true, syncRead: true, syncCurrent: false, saveHistory: true,
   privatebinUrl: 'https://0bin.ch/', customCss: '', customCssOn: true,
   uploadBackend: PUBLIC ? 'off' : CONFIG.uploadBackend, litterboxTime: '24h', tmpfilesTime: '1h',
@@ -231,9 +231,10 @@ function applyCustomCss() {
   el.textContent = settings.customCssOn && !skip ? String(settings.customCss || '').slice(0, CUSTOM_CSS_MAX) : '';
 }
 function applySettings({ rerender = true } = {}) {
-  applyCustomCss();
-  // Note the message at the top before any setting changes the layout.
+  // Note the reading position before any setting changes the layout.
+  const pinned = S.pinned;
   const anchor = rerender && S.active ? captureScrollAnchor() : null;
+  applyCustomCss();
   const root = document.documentElement;
   const mode = effectiveMode();
   const palette = effectivePalette(mode);
@@ -253,7 +254,7 @@ function applySettings({ rerender = true } = {}) {
   timeFmt = null;
   if (modeChanged) { colorCache.clear(); fgCache.clear(); }
   if (rerender && S.active) {
-    renderMessages();
+    renderMessages({ follow: pinned, anchor });
     restoreScrollAnchor(anchor);
     renderNicklist();
     renderHeader();
