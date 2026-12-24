@@ -4,7 +4,7 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
-## Unreleased
+## 1.4.1 — 2026-12-24
 
 ### Fixed
 - Show who posted an ASCII drawing on phones and other narrow screens. The
