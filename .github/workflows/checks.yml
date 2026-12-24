@@ -44,7 +44,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake pkg-config gettext libncurses-dev \
             libcurl4-gnutls-dev libgcrypt20-dev libgnutls28-dev zlib1g-dev \
-            libzstd-dev libcjson-dev
+            libzstd-dev libcjson-dev libargon2-dev
       - run: python3 tools/test-weechat.py --target ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         if: always()
