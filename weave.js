@@ -2121,7 +2121,7 @@ function classify(l) {
 }
 const EV_ICON = { join: 'arrowR', part: 'arrowL', misc: 'dot' };
 
-function newCtx(b) { return { buf: b, day: null, nick: null, date: 0, marker: false, markerDone: false, art: new Set() }; }
+function newCtx(b) { return { buf: b, day: null, nick: null, date: 0, marker: false, markerDone: false, art: new Set(), draw: null }; }
 
 // ASCII art arrives as a burst of lines from one sender. Judging each line on
 // its own misses the plain, blank and box-drawing lines in between, which then
@@ -2160,6 +2160,22 @@ function artLines(lines) {
   }
   flush();
   return art;
+}
+// A drawing gets one nick and time, above its first row. Call for every message
+// row in order: ctx.draw holds the art row just above, if there is one.
+function artStart(ctx, l, c, art, cont) {
+  const prev = ctx.draw, d = parseDate(l.date), day = dayKey(d);
+  ctx.draw = art && c.kind === 'msg' ? { nick: c.nick, date: +d, day } : null;
+  return !!ctx.draw && !cont && !(prev && prev.nick === c.nick && prev.day === day && d - prev.date < 5 * 60000);
+}
+// Redo the headers after rows on screen turned into art or back.
+function redoArtStarts(ctx, box) {
+  const lines = new Map(ctx.buf.lines.map(l => [String(l.id), l]));
+  ctx.draw = null;
+  for (const row of $$('.row[data-id]', box)) {
+    const l = lines.get(row.dataset.id);
+    if (l) row.classList.toggle('art-start', artStart(ctx, l, classify(l), row.classList.contains('irc-art'), row.classList.contains('cont')));
+  }
 }
 
 let messageMeasure;
@@ -2235,6 +2251,7 @@ function lineHtml(ctx, l) {
     else if (c.kind === 'event') { cls += ' ev'; pf = `<span class="ev-ico ev-${c.ev}">${ico(EV_ICON[c.ev])}</span>`; }
     else { cls += ' sys first'; pf = renderAnsi(l.prefix, { links: false }); }
   }
+  if (artStart(ctx, l, c, art, cls.includes(' cont'))) cls += ' art-start';
   return html + `<div class="${cls}" data-id="${esc(l.id)}">${ts}<span class="pf">${pf}</span><span class="tx">${tx}</span></div>`;
 }
 
@@ -2342,14 +2359,21 @@ function appendLine(l) {
   if (isHit) S.search.hits.push(l.id);
   const anchor = captureScrollAnchor();
   // A new line can turn the run before it into art: restyle those rows.
-  const tail = b.lines.slice(-60), art = artLines(tail);
+  // Start the tail on a run boundary, or a cut-off run can lose its art rows.
+  const sender = t => { const c = t?.tags && classify(t); return c?.kind === 'msg' && c.nick; };
+  let from = Math.max(0, b.lines.length - 60), restyled = false;
+  while (from > 0 && sender(b.lines[from]) && sender(b.lines[from - 1]) === sender(b.lines[from])
+    && parseDate(b.lines[from].date) - parseDate(b.lines[from - 1].date) <= ART_GAP_MS) from--;
+  const tail = b.lines.slice(from), art = artLines(tail);
   for (const t of tail) {
     const row = t !== l && art.has(t.id) !== S.ctx.art.has(t.id) && box.querySelector(`.row[data-id="${CSS.escape(String(t.id))}"]`);
     if (!row) continue;
+    restyled = true;
     row.classList.toggle('irc-art', art.has(t.id));
     $('.tx', row).innerHTML = art.has(t.id) ? (stripAnsi(t.message || '') ? renderAnsi(t.message, { terminal: true, links: false }) : '&nbsp;') : renderAnsi(t.message, { links: true });
   }
   for (const t of tail) art.has(t.id) ? S.ctx.art.add(t.id) : S.ctx.art.delete(t.id);
+  if (restyled) redoArtStarts(S.ctx, box);
   box.insertAdjacentHTML('beforeend', lineHtml(S.ctx, l));
   if (fitMessageColumns(b, [l], true)) restoreScrollAnchor(anchor);
   if (isHit) { markRow(box.lastElementChild, S.search.q); updateSearchUI(); }

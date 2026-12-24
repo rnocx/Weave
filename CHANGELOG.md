@@ -4,6 +4,13 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
+## Unreleased
+
+### Fixed
+- Show who posted an ASCII drawing on phones and other narrow screens. The
+  nick and time now sit above its first line, so it no longer looks like part
+  of the previous person's message.
+
 ## 1.4.0 — 2026-12-22
 
 ### Added

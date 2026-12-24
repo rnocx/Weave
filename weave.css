@@ -804,6 +804,9 @@ dialog.sw-dlg{margin-top:12vh}
   .row.first{margin-top:var(--stacked-group-gap)}
   .row.irc-art{grid-template-columns:minmax(0,1fr);grid-template-areas:"tx";row-gap:0;margin-top:0}
   .row.irc-art .pf,.row.irc-art .ts{display:none}
+  .row.irc-art.art-start{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"pf ts" "tx tx";margin-top:var(--stacked-group-gap)}
+  .row.irc-art.art-start .pf,.row.irc-art.art-start .ts{display:block;line-height:var(--msg-line-height)}
+  .row.irc-art.art-start .ts{grid-area:ts;text-align:left;font-size:.72em}
   .row.hl{box-shadow:inset 3px 0 var(--warn)}
 
   /* Settings and other dialogs become full-screen sheets. */
