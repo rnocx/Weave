@@ -4,6 +4,38 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
+## Unreleased
+
+### Fixed
+- Show who posted an ASCII drawing on phones and other narrow screens. The
+  nick and time now sit above its first line, so it no longer looks like part
+  of the previous person's message.
+
+## 1.4.0 — 2026-12-22
+
+### Added
+- Add a setting, Open at the read marker, under Chat & buffers. It is on by
+  default. Turn it off to open a buffer at its latest message.
+- Add an optional Next activity button for small screens, under Chat & buffers.
+  When the message box is empty it takes the Send button's place and jumps to
+  the next unread buffer.
+- Add an optional blinking block cursor for the message input in the macOS app.
+
+### Fixed
+- Stay at the bottom while reading the latest messages. A redraw, for example
+  after a line changed or a setting was toggled, could throw you back to the
+  "New" marker. On a busy buffer with an old marker this could happen on every
+  new line.
+- Stay at the very bottom on desktop, Safari included, when a long message
+  arrives or you use Jump to latest.
+- Stay at the bottom after a reconnect or a WeeChat upgrade, even when the
+  read marker is old.
+- Keep your place when scrolled up in a busy buffer, or when the message at the
+  top of the view gets hidden.
+- Show the @ icon in the sidebar only for buffers set to highlights and private
+  messages. Buffers set to Messages no longer get it.
+- Stop the accent picker overlapping in Settings on phones.
+
 ## 1.3.1 — 2026-12-13
 
 ### Added

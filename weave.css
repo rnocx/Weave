@@ -459,7 +459,7 @@ mark.hl-q{background:color-mix(in srgb,var(--warn) 42%,transparent);color:inheri
 .buf-empty h3{margin:4px 0 0;color:var(--text);font-size:16px}
 
 .row{display:grid;grid-template-columns:var(--ts-w) var(--nick-w) minmax(0,1fr);column-gap:12px;padding:var(--row-py) var(--pad-x);
-  align-items:baseline;position:relative;content-visibility:auto;contain-intrinsic-size:auto 26px}
+  align-items:baseline;position:relative}
 .row:hover{background:var(--bg-hover)}
 .row.first{margin-top:var(--group-gap)}
 .msgs.measuring .row{content-visibility:visible}
@@ -474,7 +474,7 @@ mark.hl-q{background:color-mix(in srgb,var(--warn) 42%,transparent);color:inheri
 .tx a:hover{text-decoration-color:currentColor}
 /* Coloured art is a terminal grid: preserve cells and join adjacent rows. */
 .msgs:has(.irc-art){overflow-x:auto}
-.row.irc-art{padding-top:0;padding-bottom:0;margin-top:0;line-height:1.2;content-visibility:visible}
+.row.irc-art{padding-top:0;padding-bottom:0;margin-top:0;line-height:1.2}
 .row.irc-art .ts,.row.irc-art .pf{line-height:1}
 .row.irc-art .tx{font-family:var(--font-mono);font-variant-ligatures:none;white-space:pre;overflow-wrap:normal;word-break:normal;width:max-content}
 .row.irc-art .tx span{display:inline-block;vertical-align:top;line-height:inherit}
@@ -493,7 +493,8 @@ mark.hl-q{background:color-mix(in srgb,var(--warn) 42%,transparent);color:inheri
 .ev-part{color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent)}
 .ev-misc{color:var(--muted);background:var(--bg-active)}
 .row.sys .pf{font-weight:500}
-.row.free{display:block;padding:0 var(--pad-x);font-family:var(--font-mono);font-size:.93em;white-space:pre;line-height:1.45}
+.row.free{display:block;padding:0 var(--pad-x);font-family:var(--font-mono);font-size:.93em;white-space:pre;line-height:1.45;
+  content-visibility:auto;contain-intrinsic-size:auto 26px}
 .day{display:flex;align-items:center;gap:12px;margin:18px var(--pad-x) 8px;color:var(--muted);font:600 11.5px/1 var(--font-ui);letter-spacing:.03em}
 .day::before,.day::after{content:"";flex:1;height:1px;background:var(--border)}
 .marker{display:flex;align-items:center;gap:10px;margin:8px var(--pad-x) 4px;color:var(--danger);font:700 10.5px/1 var(--font-ui);text-transform:uppercase;letter-spacing:.07em}
@@ -803,6 +804,9 @@ dialog.sw-dlg{margin-top:12vh}
   .row.first{margin-top:var(--stacked-group-gap)}
   .row.irc-art{grid-template-columns:minmax(0,1fr);grid-template-areas:"tx";row-gap:0;margin-top:0}
   .row.irc-art .pf,.row.irc-art .ts{display:none}
+  .row.irc-art.art-start{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"pf ts" "tx tx";margin-top:var(--stacked-group-gap)}
+  .row.irc-art.art-start .pf,.row.irc-art.art-start .ts{display:block;line-height:var(--msg-line-height)}
+  .row.irc-art.art-start .ts{grid-area:ts;text-align:left;font-size:.72em}
   .row.hl{box-shadow:inset 3px 0 var(--warn)}
 
   /* Settings and other dialogs become full-screen sheets. */
@@ -860,8 +864,6 @@ dialog.sw-dlg{margin-top:12vh}
 @media (hover:none) and (pointer:coarse){
   :root{--buffer-row-height:44px;--member-row-height:42px;--network-height:40px}
   :root[data-density=compact]{--buffer-row-height:36px;--member-row-height:34px;--network-height:40px}
-  /* Estimated off-screen heights can shift wrapped messages during a swipe. */
-  .msgs .row:not(.free){content-visibility:visible}
   .icon-btn{width:40px;height:40px}
   .side-foot{--foot-btn:40px}
   .send-btn,.attach-btn{width:40px;height:40px}

@@ -41,7 +41,7 @@ function classify(l) {
 }
 const EV_ICON = { join: 'arrowR', part: 'arrowL', misc: 'dot' };
 
-function newCtx(b) { return { buf: b, day: null, nick: null, date: 0, marker: false, markerDone: false, art: new Set() }; }
+function newCtx(b) { return { buf: b, day: null, nick: null, date: 0, marker: false, markerDone: false, art: new Set(), draw: null }; }
 
 // ASCII art arrives as a burst of lines from one sender. Judging each line on
 // its own misses the plain, blank and box-drawing lines in between, which then
@@ -80,6 +80,22 @@ function artLines(lines) {
   }
   flush();
   return art;
+}
+// A drawing gets one nick and time, above its first row. Call for every message
+// row in order: ctx.draw holds the art row just above, if there is one.
+function artStart(ctx, l, c, art, cont) {
+  const prev = ctx.draw, d = parseDate(l.date), day = dayKey(d);
+  ctx.draw = art && c.kind === 'msg' ? { nick: c.nick, date: +d, day } : null;
+  return !!ctx.draw && !cont && !(prev && prev.nick === c.nick && prev.day === day && d - prev.date < 5 * 60000);
+}
+// Redo the headers after rows on screen turned into art or back.
+function redoArtStarts(ctx, box) {
+  const lines = new Map(ctx.buf.lines.map(l => [String(l.id), l]));
+  ctx.draw = null;
+  for (const row of $$('.row[data-id]', box)) {
+    const l = lines.get(row.dataset.id);
+    if (l) row.classList.toggle('art-start', artStart(ctx, l, classify(l), row.classList.contains('irc-art'), row.classList.contains('cont')));
+  }
 }
 
 let messageMeasure;
@@ -155,10 +171,11 @@ function lineHtml(ctx, l) {
     else if (c.kind === 'event') { cls += ' ev'; pf = `<span class="ev-ico ev-${c.ev}">${ico(EV_ICON[c.ev])}</span>`; }
     else { cls += ' sys first'; pf = renderAnsi(l.prefix, { links: false }); }
   }
+  if (artStart(ctx, l, c, art, cls.includes(' cont'))) cls += ' art-start';
   return html + `<div class="${cls}" data-id="${esc(l.id)}">${ts}<span class="pf">${pf}</span><span class="tx">${tx}</span></div>`;
 }
 
-function renderMessages() {
+function renderMessages({ follow = false, anchor = null } = {}) {
   const box = $('#msgs');
   const b = activeBuf();
   if (!b) return renderEmpty();
@@ -168,15 +185,26 @@ function renderMessages() {
   const lines = b.type === 'free' ? [...b.lines].sort((x, y) => x.y - y.y) : b.lines;
   const markerId = b.lastReadId;
   const markerIdx = b.firstLineUnread ? 0 : markerId != null ? lines.findIndex(l => l.id > markerId) : -1;
-  const useMarker = markerIdx >= 0;
+  let useMarker = markerIdx >= 0;
   // Render only the newest `renderCount` visible messages (plus the read
-  // marker if it's further back); scrolling up reveals more.
+  // marker if it's further back); scrolling up reveals more. When following
+  // the bottom the window isn't stretched back to the marker.
   let start = 0;
   if (b.type !== 'free') {
     for (let i = lines.length - 1, n = 0; i >= 0; i--) {
       if (shownLine(b, lines[i]) && ++n > b.renderCount) { start = i + 1; break; }
     }
-    if (useMarker && markerIdx < start) start = Math.max(0, markerIdx - 5);
+    if (useMarker && markerIdx < start) {
+      if (follow) useMarker = false;   // else "New" would land on the first rendered line
+      else start = Math.max(0, markerIdx - 5);
+    }
+    // Keep the message being read, even after newer lines pushed it out. The
+    // count has to grow too, or loadOlder() would make no progress.
+    const at = !follow && anchor ? lines.findIndex(l => String(l.id) === anchor.id) : -1;
+    if (at >= 0 && at < start) {
+      start = Math.max(0, at - 50);
+      b.renderCount = Math.max(b.renderCount, lines.slice(start).filter(l => shownLine(b, l)).length);
+    }
   }
   b.renderStart = start;
   let html = '';
@@ -208,7 +236,7 @@ function renderMessages() {
     return;
   }
   updateJump();
-  const mk = useMarker && $('.marker', box);
+  const mk = !follow && useMarker && $('.marker', box);
   if (mk && mk.offsetTop < box.scrollHeight - box.clientHeight) {
     // Put the "New" marker near the top if there's a lot of unread text.
     box.scrollTop = Math.max(0, mk.offsetTop - box.clientHeight * 0.3);
@@ -230,9 +258,7 @@ function scheduleRerender() {
       revealFreeSelection();
       return;
     }
-    const anchor = captureScrollAnchor();
-    renderMessages();
-    restoreScrollAnchor(anchor);
+    rerenderKeepingPosition();
   });
 }
 
@@ -253,20 +279,27 @@ function appendLine(l) {
   if (isHit) S.search.hits.push(l.id);
   const anchor = captureScrollAnchor();
   // A new line can turn the run before it into art: restyle those rows.
-  const tail = b.lines.slice(-60), art = artLines(tail);
+  // Start the tail on a run boundary, or a cut-off run can lose its art rows.
+  const sender = t => { const c = t?.tags && classify(t); return c?.kind === 'msg' && c.nick; };
+  let from = Math.max(0, b.lines.length - 60), restyled = false;
+  while (from > 0 && sender(b.lines[from]) && sender(b.lines[from - 1]) === sender(b.lines[from])
+    && parseDate(b.lines[from].date) - parseDate(b.lines[from - 1].date) <= ART_GAP_MS) from--;
+  const tail = b.lines.slice(from), art = artLines(tail);
   for (const t of tail) {
     const row = t !== l && art.has(t.id) !== S.ctx.art.has(t.id) && box.querySelector(`.row[data-id="${CSS.escape(String(t.id))}"]`);
     if (!row) continue;
+    restyled = true;
     row.classList.toggle('irc-art', art.has(t.id));
     $('.tx', row).innerHTML = art.has(t.id) ? (stripAnsi(t.message || '') ? renderAnsi(t.message, { terminal: true, links: false }) : '&nbsp;') : renderAnsi(t.message, { links: true });
   }
   for (const t of tail) art.has(t.id) ? S.ctx.art.add(t.id) : S.ctx.art.delete(t.id);
+  if (restyled) redoArtStarts(S.ctx, box);
   box.insertAdjacentHTML('beforeend', lineHtml(S.ctx, l));
   if (fitMessageColumns(b, [l], true)) restoreScrollAnchor(anchor);
   if (isHit) { markRow(box.lastElementChild, S.search.q); updateSearchUI(); }
   // Keep the DOM bounded on busy buffers: re-window once it has grown well
   // past the render window (only while following the bottom).
-  if ((S.pinned || atBottom) && box.childElementCount > b.renderCount * 1.6 + 50) { renderMessages(); return; }
+  if ((S.pinned || atBottom) && box.childElementCount > b.renderCount * 1.6 + 50) { renderMessages({ follow: true }); return; }
   if (S.pinned || atBottom) { box.scrollTop = box.scrollHeight; S.pinned = true; }
   else { S.newCount++; updateJump(); }
 }
@@ -286,20 +319,20 @@ function captureScrollAnchor() {
 function restoreScrollAnchor(a) {
   if (!a) return;
   const box = $('#msgs');
-  const r = box.querySelector(`.row[data-id="${CSS.escape(a.id)}"]`);
-  if (!r) return;
-  // Off-screen rows are only size estimates (content-visibility). Lay them
-  // all out once so positions are exact; `contain-intrinsic-size: auto`
-  // then remembers the real sizes, so nothing shifts afterwards.
-  box.classList.add('measuring');
+  let r = box.querySelector(`.row[data-id="${CSS.escape(a.id)}"]`), share = a.h ? a.off / a.h : null;
+  if (!r) {   // hidden since: line ids only grow, so take the next one
+    const rows = [...box.querySelectorAll('.row[data-id]')];
+    r = rows.find(row => Number(row.dataset.id) > Number(a.id)) || rows.at(-1);
+    if (!r) return;
+    share = 0;
+  }
   // Keep the same share of that message visible, even if its height changed
   // (e.g. denser layout), rather than the same pixel offset.
   const rr = r.getBoundingClientRect();
-  const off = a.h ? a.off / a.h * rr.height : a.off;
+  const off = share == null ? a.off : share * rr.height;
   // Round towards the anchor: rounding the other way lets the previous
   // message peek in by a pixel and become the top one.
   box.scrollTop = Math.ceil(box.scrollTop + rr.top - box.getBoundingClientRect().top - off);
-  box.classList.remove('measuring');
   S.pinned = false;
   updateJump();
 }
@@ -307,9 +340,8 @@ function restoreScrollAnchor(a) {
 function rerenderKeepingPosition() {
   const pinned = S.pinned;
   const anchor = captureScrollAnchor();
-  renderMessages();
-  if (pinned) scrollToBottom();
-  else restoreScrollAnchor(anchor);
+  renderMessages({ follow: pinned, anchor });
+  restoreScrollAnchor(anchor);
 }
 
 async function loadOlder() {
@@ -393,11 +425,7 @@ function closeSearch({ render = true } = {}) {
   $('#searchBar').hidden = true;
   $('#searchInput').value = '';
   $('#btnSearch').classList.remove('on');
-  if (render && hadQuery && activeBuf()) {
-    const anchor = captureScrollAnchor();
-    renderMessages();
-    restoreScrollAnchor(anchor);
-  }
+  if (render && hadQuery && activeBuf()) rerenderKeepingPosition();
   if (render && !matchMedia('(hover: none)').matches) $('#input').focus({ preventScroll: true });
 }
 
@@ -421,7 +449,7 @@ function runSearch() {
   S.search.q = q;
   S.search.hits = q ? computeHits(b, q) : [];
   S.search.idx = S.search.hits.length - 1;   // start at the newest match
-  renderMessages();
+  rerenderKeepingPosition();
   if (S.search.idx >= 0) goToHit(S.search.idx); else updateSearchUI();
 }
 
@@ -444,9 +472,7 @@ function goToHit(i) {
   if (row) {
     row.classList.add('hit-current');
     const box = $('#msgs');
-    box.classList.add('measuring');   // exact positions, not content-visibility estimates
     row.scrollIntoView({ block: 'center' });
-    box.classList.remove('measuring');
     S.pinned = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     updateJump();
   }
@@ -513,6 +539,6 @@ async function searchOlder() {
   btn.textContent = 'Search older';
   if (!S.search || activeBuf() !== b) return;
   refreshSearchHits(b);
-  renderMessages();
+  rerenderKeepingPosition();
   if (S.search.idx >= 0) goToHit(S.search.idx); else updateSearchUI();
 }

@@ -7,7 +7,7 @@ function makeBuffer(raw, prev) {
     lastReadId: null, firstLineUnread: false, linesCount: null, linesFiltered: null,
     draft: '', filterBusy: false, filterEnabled: null, filterReadPromise: null, filterRefreshNeeded: false, filterRefreshPromise: null,
     fetched: 0, hasMore: false, loadingMore: false, renderCount: RENDER_WINDOW, renderStart: 0,
-    lazy: true, loading: null,
+    lazy: true, loading: null, openAtEnd: false,
   };
   updateBufferFields(b, raw);
   if (Array.isArray(raw.lines)) {
@@ -93,7 +93,7 @@ function ensureLoaded(b) {
     if (b.id === S.active) {
       refreshSearchHits(b);
       const anchor = captureScrollAnchor();
-      renderMessages();
+      renderMessages({ follow: b.openAtEnd, anchor });
       restoreScrollAnchor(anchor);
       renderNicklist();
       renderHeader();
@@ -105,6 +105,7 @@ function ensureLoaded(b) {
 function onBuffersLoaded(list) {
   const prevByName = new Map([...S.buffers.values()].map(b => [b.name, b]));
   const prevActive = S.active && S.buffers.get(S.active)?.name;
+  const wasAtBottom = !!prevActive && S.pinned;
   S.buffers.clear();
   for (const raw of list) {
     const b = makeBuffer(raw, prevByName.get(raw.name));
@@ -117,7 +118,7 @@ function onBuffersLoaded(list) {
     || S.buffers.values().next().value;
   S.active = null;
   renderSidebar();
-  if (target) activate(target.id, { force: true });
+  if (target) activate(target.id, { force: true, follow: wasAtBottom && target.name === prevActive });
   else renderEmpty();
   // After a WeeChat restart the previous buffer may only reappear once IRC
   // rejoins — go back to it then, unless the user has moved on.

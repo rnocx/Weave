@@ -92,6 +92,75 @@ const { chromium } = require('playwright');
     r = await rows();
     assert.equal(r[r.length - 1].art, false, 'a single highlighted word is not art');
 
+    // Narrow screens: one nick and time above each drawing, and only there.
+    await page.evaluate(() => {
+      window.send = (nick, message, gap = 400, extra = {}) => {
+        window.clock += gap;
+        handleEvent({ event_name: 'buffer_line_added', buffer_id: '1', body: { id: window.nextId++, date: new Date(window.clock).toISOString(),
+          prefix: nick, message, displayed: true, tags: ['irc_privmsg', 'nick_' + nick], ...extra } });
+      };
+      window.reset = () => { activeBuf().lines = []; window.clock += 600000; renderMessages(); };
+    });
+    const BLOCK = ['▄▄▄▄', '█  █', '▀▀▀▀'], ASCII = ['  /\\_/\\  ', '( o.o )', '  > ^ <  '];
+    const drawing = (nick, lines = BLOCK, gap = 400, extra = {}) => lines.map((m, i) => [nick, m, i ? gap : 10000, extra]);
+    const shown = () => page.evaluate(() => [...document.querySelectorAll('#msgs .row')].map(r => {
+      const visible = s => getComputedStyle(r.querySelector(s)).display !== 'none' && !!r.querySelector(s).textContent;
+      const box = r.getBoundingClientRect();
+      return { id: r.dataset.id, cls: [...r.classList].filter(c => c !== 'hit').sort().join(' '), art: r.classList.contains('irc-art'),
+        nick: visible('.pf') ? r.querySelector('.pf').textContent : '', time: visible('.ts'), top: box.top, bottom: box.bottom };
+    }));
+    // Each scenario lists its sends and the indexes of rows that open a drawing.
+    const scenarios = {
+      'two drawings in a row': [[...drawing('ada'), ...drawing('boris')], [[0, 'ada'], [3, 'boris']]],
+      'plain ASCII restyled on its third line': [drawing('chloe', ASCII), [[0, 'chloe']]],
+      'prose, then art from the same nick': [[['dmitri', 'look at this one I made', 10000], ...drawing('dmitri').map(a => [a[0], a[1], 400])], null],
+      'prose after art': [[...drawing('esme'), ['esme', 'what do you all think of it', 5000]], [[0, 'esme']]],
+      'slow drawing': [drawing('farah', BLOCK, 10000), [[0, 'farah']]],
+      'long drawing': [drawing('gus', Array(75).fill('▄▄▄▄')), [[0, 'gus']]],
+      'long plain drawing': [drawing('gus', Array(75).fill('( o.o )')), [[0, 'gus']]],
+      'drawing pushed to the edge of the live window': [[...drawing('hana', ASCII),
+        ...Array.from({ length: 58 }, (_, i) => ['ivan', 'an ordinary line of chat', i ? 400 : 10000])], [[0, 'hana']]],
+      'art sent as notices': [drawing('jo', BLOCK, 400, { tags: ['irc_notice', 'nick_jo'] }), [[0, 'jo']]],
+      'plain notices': [drawing('jo', ASCII, 400, { tags: ['irc_notice', 'nick_jo'] }), [[0, 'jo']]],
+      'hidden line inside a drawing': [[...drawing('kim').slice(0, 2), ['lee', 'filtered', 100, { displayed: false }], ['kim', '▀▀▀▀', 100]], [[0, 'kim']]],
+      'midnight': [[['mo', '▄▄▄▄', 10000], ['mo', '▀▀▀▀', 120000]], [[0, 'mo'], [1, 'mo']]],
+    };
+    await page.setViewportSize({ width: 390, height: 800 });
+    for (const grouped of [true, false]) {
+      await page.evaluate(g => { settings.groupMessages = g; }, grouped);
+      for (const [name, [sends, starts]] of Object.entries(scenarios)) {
+        const label = `${name}, grouping ${grouped ? 'on' : 'off'}`;
+        await page.evaluate(([s, midnight]) => {
+          reset();
+          if (midnight) window.clock = new Date(2026, 10, 27, 23, 58, 30).getTime();
+          for (const a of s) send(...a);
+        }, [sends, name === 'midnight']);
+        const live = await shown();
+        // Art after the same nick's prose is grouped under that header when grouping is on.
+        const want = starts || (grouped ? [] : [[1, 'dmitri']]);
+        const headers = live.map((x, i) => x.art && (x.nick || x.time) ? [i, x.nick] : null).filter(Boolean);
+        assert.deepEqual(headers, want, `${label}: one header per drawing`);
+        assert.ok(live.every((x, i) => !x.art || !x.nick === !x.time), `${label}: nick and time appear together`);
+        for (let i = 1; i < live.length; i++) {
+          if (live[i].art && live[i - 1].art && !want.some(([at]) => at === i)) {
+            assert.ok(Math.abs(live[i].top - live[i - 1].bottom) < .1, `${label}: no gap above row ${i}`);
+          }
+        }
+        await page.evaluate(() => renderMessages());
+        const full = await shown();
+        assert.deepEqual(live.map(x => [x.id, x.cls]), full.map(x => [x.id, x.cls]), `${label}: live rows match a full render`);
+      }
+    }
+
+    // Wide screens keep the nick and time columns as they were.
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.evaluate(() => { settings.groupMessages = false; reset(); });
+    for (const m of BLOCK) await say('ada', m);
+    const wide = await page.evaluate(() => [...document.querySelectorAll('#msgs .row.irc-art')].map(r => ['.pf', '.ts'].map(s => {
+      const st = getComputedStyle(r.querySelector(s)); return [st.display, st.lineHeight, st.fontSize, r.querySelector(s).getBoundingClientRect().x]; })
+      .concat(Math.round(r.getBoundingClientRect().height), getComputedStyle(r).marginTop)));
+    assert.deepEqual(wide[0], wide[1], 'the first art row looks like the others on a wide screen');
+
     assert.deepEqual(errors, []);
     console.log('IRC art: ok');
   } finally { await browser.close(); }
