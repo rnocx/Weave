@@ -140,12 +140,13 @@ function applyHotlist(list) {
 
 // The relay sends no event when WeeChat's hotlist changes, so poll it while a
 // buffer has unread messages. Counts only go down here: a reply that predates
-// our own read commands must not make a buffer unread again.
+// our own read commands must not make a buffer unread again. Hidden tabs skip
+// the poll to save battery and catch up when they become visible.
 let hotlistRead = null;
 async function syncHotlist() {
   const ws = S.ws;
   const unread = b => b.activityCounts.some(n => n > 0);
-  if (!settings.syncRead || !S.connected || S.quitting || hotlistRead === ws || ![...S.buffers.values()].some(unread)) return;
+  if (document.hidden || !settings.syncRead || !S.connected || S.quitting || hotlistRead === ws || ![...S.buffers.values()].some(unread)) return;
   hotlistRead = ws;
   try {
     const list = (await request('GET', '/api/hotlist')).body || [];

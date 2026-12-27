@@ -9,7 +9,8 @@ Older entries are grouped by date. macOS release builds use the same version.
 ### Fixed
 - Mark buffers as read in Weave when you read them in WeeChat. Weave used to
   check WeeChat's hotlist only when it connected, so an open tab kept showing
-  them as unread. It now catches up within about five seconds.
+  them as unread. It now catches up within about five seconds, or as soon as
+  you return to a hidden tab.
 
 ## 1.4.1 — 2026-12-24
 

@@ -77,21 +77,23 @@ const { chromium } = require('playwright');
     }), [[0, 0], [0, 0]], 'an old reply does not undo a read');
 
     assert.deepEqual(await run(async () => {
-      sync.hide(true); sync.add('1', 3);
-      sync.hotlist = [{ buffer_id: 1, count: [0, 0, 0, 1] }];
-      await syncHotlist(); const kept = sync.state('1');
-      sync.hotlist = []; await syncHotlist();
-      return [kept, sync.state('1')];
-    }), [[1, 1], [0, 0]], 'the open buffer in a hidden tab follows the hotlist');
+      sync.hide(true); sync.add('1', 3); sync.add('2');
+      sync.hotlist = [];
+      const before = sync.polls;
+      await syncHotlist();
+      const hidden = [sync.polls - before, sync.state('1'), sync.state('2')];
+      sync.hide(false);
+      await new Promise(resolve => setTimeout(resolve, 50));
+      return [hidden, sync.polls - before, sync.state('1'), sync.state('2')];
+    }), [[0, [1, 1], [1, 0]], 1, [0, 0], [0, 0]], 'a hidden tab does not poll, then catches up once visible');
 
     assert.deepEqual(await run(async () => {
       sync.add('2'); settings.syncRead = false; const before = sync.polls;
       await syncHotlist();
       const off = [sync.polls - before, sync.state('2')];
-      settings.syncRead = true; sync.hide(false);
-      await new Promise(resolve => setTimeout(resolve, 50));
+      settings.syncRead = true; await syncHotlist();
       return [off, sync.state('2')];
-    }), [[0, [1, 0]], [0, 0]], 'the setting turns polling off; returning to the tab syncs at once');
+    }), [[0, [1, 0]], [0, 0]], 'the setting turns polling off');
 
     assert.deepEqual(errors, []);
     console.log('Read sync: WeeChat reads, partial reads, stale replies, hidden tabs and the setting passed.');
