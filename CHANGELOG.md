@@ -4,6 +4,13 @@ Notable changes to Weave, newest first. Website releases use semantic versions
 from VERSION and matching GitHub release tags (for example, v1.0.0).
 Older entries are grouped by date. macOS release builds use the same version.
 
+## Unreleased
+
+### Fixed
+- Mark buffers as read in Weave when you read them in WeeChat. Weave used to
+  check WeeChat's hotlist only when it connected, so an open tab kept showing
+  them as unread. It now catches up within about five seconds.
+
 ## 1.4.1 — 2026-12-24
 
 ### Fixed

@@ -536,7 +536,7 @@ const S = {
   version: null,
   smartFilter: null, smartFilterBusy: false, smartFilterRead: 0, smartFilterLegacy: false, smartFilterTimer: null,
   reconnectTimer: null, reconnectDelay: 1000, reconnectAt: 0, countdown: null,
-  pingTimer: null, pinging: false, connectTimer: null,
+  pingTimer: null, pinging: false, hotlistTimer: null, connectTimer: null,
   connecting: false, failures: 0, forcePlain: false,
   pinned: true, newCount: 0,
   ctx: null,                  // render context for incremental appends

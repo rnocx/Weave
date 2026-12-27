@@ -134,7 +134,8 @@ the macOS build checks and tests against the latest stable WeeChat and `main`.
   box, such as `n:weechat`, `t:support`, or `u:100`. Joining verifies the row
   against the server before sending the command.
 - Read-state sync: clears WeeChat's hotlist and moves its read marker as you
-  read. Optionally switches WeeChat's current buffer too
+  read. Buffers you read in WeeChat are marked read in Weave within about five
+  seconds. Optionally switches WeeChat's current buffer too
 - Typing notifications: a label above the message box names who is typing, and
   your own typing goes back to WeeChat. Slash commands don't count. Needs a
   WeeChat 5.0.0 (currently a development build) with relay typing support,

@@ -138,6 +138,35 @@ function applyHotlist(list) {
   updateTitle();
 }
 
+// The relay sends no event when WeeChat's hotlist changes, so poll it while a
+// buffer has unread messages. Counts only go down here: a reply that predates
+// our own read commands must not make a buffer unread again.
+let hotlistRead = null;
+async function syncHotlist() {
+  const ws = S.ws;
+  const unread = b => b.activityCounts.some(n => n > 0);
+  if (!settings.syncRead || !S.connected || S.quitting || hotlistRead === ws || ![...S.buffers.values()].some(unread)) return;
+  hotlistRead = ws;
+  try {
+    const list = (await request('GET', '/api/hotlist')).body || [];
+    if (ws !== S.ws || !S.connected || S.quitting || !settings.syncRead) return;
+    const total = counts => counts.reduce((sum, n) => sum + n, 0);
+    const remote = new Map(list.map(h => [String(h.buffer_id), Array.from({ length: 4 }, (_, i) => h.count?.[i] || 0)]));
+    let changed = false;
+    for (const b of S.buffers.values()) {
+      if (!unread(b)) continue;
+      const counts = remote.get(b.id) || [0, 0, 0, 0];
+      // Compare totals, since WeeChat can file a message under a lower level.
+      if (total(counts) >= total(b.activityCounts)) continue;
+      changed = true;
+      if (total(counts)) { b.activityCounts = counts; updateActivityCounts(b); }
+      else markRead(b);
+    }
+    if (changed) { renderSidebar(); updateTitle(); }
+  } catch { /* The next poll tries again. */ }
+  finally { if (hotlistRead === ws) hotlistRead = null; }
+}
+
 function updateActivityCounts(b) {
   const lvl = notifyLevel(b), counts = b.activityCounts;
   if (lvl != null) {

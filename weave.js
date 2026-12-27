@@ -537,7 +537,7 @@ const S = {
   version: null,
   smartFilter: null, smartFilterBusy: false, smartFilterRead: 0, smartFilterLegacy: false, smartFilterTimer: null,
   reconnectTimer: null, reconnectDelay: 1000, reconnectAt: 0, countdown: null,
-  pingTimer: null, pinging: false, connectTimer: null,
+  pingTimer: null, pinging: false, hotlistTimer: null, connectTimer: null,
   connecting: false, failures: 0, forcePlain: false,
   pinned: true, newCount: 0,
   ctx: null,                  // render context for incremental appends
@@ -925,12 +925,16 @@ function checkConnection() {
 }
 
 /* ─── Heartbeat ────────────────────────────────────────────────────────── */
-const PING_EVERY = 30000, PING_TIMEOUT = 10000;
+const PING_EVERY = 30000, PING_TIMEOUT = 10000, HOTLIST_EVERY = 5000;
 function startHeartbeat() {
   stopHeartbeat();
   S.pingTimer = setInterval(() => checkAlive(PING_TIMEOUT), PING_EVERY);
+  S.hotlistTimer = setInterval(syncHotlist, HOTLIST_EVERY);
 }
-function stopHeartbeat() { clearInterval(S.pingTimer); S.pingTimer = null; S.pinging = false; }
+function stopHeartbeat() {
+  clearInterval(S.pingTimer); S.pingTimer = null; S.pinging = false;
+  clearInterval(S.hotlistTimer); S.hotlistTimer = null;
+}
 function checkAlive(timeout) {
   const ws = S.ws;
   if (!S.connected || !ws || S.pinging) return;
@@ -1208,6 +1212,35 @@ function applyHotlist(list) {
   for (const b of S.buffers.values()) updateActivityCounts(b);
   renderSidebar();
   updateTitle();
+}
+
+// The relay sends no event when WeeChat's hotlist changes, so poll it while a
+// buffer has unread messages. Counts only go down here: a reply that predates
+// our own read commands must not make a buffer unread again.
+let hotlistRead = null;
+async function syncHotlist() {
+  const ws = S.ws;
+  const unread = b => b.activityCounts.some(n => n > 0);
+  if (!settings.syncRead || !S.connected || S.quitting || hotlistRead === ws || ![...S.buffers.values()].some(unread)) return;
+  hotlistRead = ws;
+  try {
+    const list = (await request('GET', '/api/hotlist')).body || [];
+    if (ws !== S.ws || !S.connected || S.quitting || !settings.syncRead) return;
+    const total = counts => counts.reduce((sum, n) => sum + n, 0);
+    const remote = new Map(list.map(h => [String(h.buffer_id), Array.from({ length: 4 }, (_, i) => h.count?.[i] || 0)]));
+    let changed = false;
+    for (const b of S.buffers.values()) {
+      if (!unread(b)) continue;
+      const counts = remote.get(b.id) || [0, 0, 0, 0];
+      // Compare totals, since WeeChat can file a message under a lower level.
+      if (total(counts) >= total(b.activityCounts)) continue;
+      changed = true;
+      if (total(counts)) { b.activityCounts = counts; updateActivityCounts(b); }
+      else markRead(b);
+    }
+    if (changed) { renderSidebar(); updateTitle(); }
+  } catch { /* The next poll tries again. */ }
+  finally { if (hotlistRead === ws) hotlistRead = null; }
 }
 
 function updateActivityCounts(b) {
@@ -6009,7 +6042,7 @@ function init() {
   // Visibility: place an "unread" marker for lines that arrive while away.
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkConnection();
-    if (!document.hidden) refreshFilterState();
+    if (!document.hidden) { refreshFilterState(); syncHotlist(); }
     const b = activeBuf();
     if (!b) return;
     if (document.hidden) {

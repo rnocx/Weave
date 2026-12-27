@@ -174,6 +174,18 @@ async function main() {
     await page.evaluate(() => refreshNotifyLevels());
     await page.waitForFunction(id => S.buffers.get(id)?.notify === 'message', String(b.id));
     console.log('Live notifications: external changes and menu writes match WeeChat hdata.');
+    // Reads in WeeChat must reach a tab that stays connected.
+    await page.evaluate(id => { settings.syncRead = true; if (S.active === id) activate([...S.buffers.keys()].find(other => other !== id)); }, String(b.id));
+    await page.waitForTimeout(200);
+    await command(core.id, '/buffer core.weechat');
+    await command(b.id, '/print -tags notify_message Read this in WeeChat');
+    await page.waitForFunction(id => S.buffers.get(id).unread === 1, String(b.id));
+    assert.ok((await request('GET', '/api/hotlist')).body.some(h => String(h.buffer_id) === String(b.id)));
+    await page.evaluate(() => syncHotlist());
+    assert.equal(await page.evaluate(id => S.buffers.get(id).unread, String(b.id)), 1, 'a buffer still in the hotlist stays unread');
+    await command(core.id, '/buffer ' + b.name);
+    await page.waitForFunction(id => S.buffers.get(id).unread === 0, String(b.id));
+    console.log('Live read sync: opening a buffer in WeeChat marks it read in a connected tab.');
     assert.deepEqual(errors, []);
     console.log(`Live WeeChat ${version.weechat_version} / API ${version.relay_api_version}: hashed login, history paging${modern ? ', counts and filter events' : ', stable fallbacks'}, and global option changes passed.`);
   } finally {

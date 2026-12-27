@@ -679,7 +679,7 @@ function init() {
   // Visibility: place an "unread" marker for lines that arrive while away.
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkConnection();
-    if (!document.hidden) refreshFilterState();
+    if (!document.hidden) { refreshFilterState(); syncHotlist(); }
     const b = activeBuf();
     if (!b) return;
     if (document.hidden) {

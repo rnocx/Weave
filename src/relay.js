@@ -375,12 +375,16 @@ function checkConnection() {
 }
 
 /* ─── Heartbeat ────────────────────────────────────────────────────────── */
-const PING_EVERY = 30000, PING_TIMEOUT = 10000;
+const PING_EVERY = 30000, PING_TIMEOUT = 10000, HOTLIST_EVERY = 5000;
 function startHeartbeat() {
   stopHeartbeat();
   S.pingTimer = setInterval(() => checkAlive(PING_TIMEOUT), PING_EVERY);
+  S.hotlistTimer = setInterval(syncHotlist, HOTLIST_EVERY);
 }
-function stopHeartbeat() { clearInterval(S.pingTimer); S.pingTimer = null; S.pinging = false; }
+function stopHeartbeat() {
+  clearInterval(S.pingTimer); S.pingTimer = null; S.pinging = false;
+  clearInterval(S.hotlistTimer); S.hotlistTimer = null;
+}
 function checkAlive(timeout) {
   const ws = S.ws;
   if (!S.connected || !ws || S.pinging) return;
