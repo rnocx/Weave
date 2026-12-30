@@ -7,7 +7,7 @@ function makeBuffer(raw, prev) {
     lastReadId: null, firstLineUnread: false, linesCount: null, linesFiltered: null,
     draft: '', filterBusy: false, filterEnabled: null, filterReadPromise: null, filterRefreshNeeded: false, filterRefreshPromise: null,
     fetched: 0, hasMore: false, loadingMore: false, renderCount: RENDER_WINDOW, renderStart: 0,
-    lazy: true, loading: null, openAtEnd: false,
+    lazy: true, loading: null, openAtEnd: false, savedAnchor: null, savedNewCount: 0,
   };
   updateBufferFields(b, raw);
   if (Array.isArray(raw.lines)) {
@@ -22,11 +22,44 @@ function makeBuffer(raw, prev) {
   b.draft = drafts[b.name] || '';
   if (prev) {
     b.draft = prev.draft;
+    b.savedAnchor = prev.savedAnchor || null;
+    b.savedNewCount = prev.savedNewCount || 0;
     if (raw.last_read_line_id === undefined && raw.first_line_not_read === undefined) {
       b.lastReadId = prev.lastReadId; b.firstLineUnread = prev.firstLineUnread;
     }
   }
   return b;
+}
+
+function clearSavedAnchor(b) {
+  if (!b) return;
+  b.savedAnchor = null;
+  b.savedNewCount = 0;
+}
+
+function validSavedAnchor(b) {
+  const a = b?.savedAnchor;
+  if (!a || b.type === 'free') return null;
+  return b.lines.some(l => String(l.id) === a.id && shownLine(b, l)) ? a : null;
+}
+
+function advanceReadMarker(b) {
+  const last = b?.lines[b.lines.length - 1];
+  if (last) { b.lastReadId = last.id; b.firstLineUnread = false; }
+  return last;
+}
+
+function catchUpBuffer(b) {
+  if (!b) return;
+  const hadUnread = !!(b.savedAnchor || b.unread || b.mentions);
+  clearSavedAnchor(b);
+  if (hadUnread) {
+    markRead(b);
+    advanceReadMarker(b);
+    renderSidebar();
+    updateTitle();
+    if (settings.syncRead && S.connected) { sendInput(b, '/buffer set hotlist -1'); sendInput(b, '/buffer set unread'); }
+  }
 }
 
 function updateBufferFields(b, raw) {
@@ -92,9 +125,17 @@ function ensureLoaded(b) {
     if (b.filterRefreshNeeded) refreshBufferFilterHistory(b).catch(() => {});
     if (b.id === S.active) {
       refreshSearchHits(b);
-      const anchor = captureScrollAnchor();
-      renderMessages({ follow: b.openAtEnd, anchor });
-      restoreScrollAnchor(anchor);
+      const hadSaved = !!b.savedAnchor;
+      const saved = validSavedAnchor(b);
+      if (hadSaved && !saved) clearSavedAnchor(b);
+      const anchor = saved || captureScrollAnchor();
+      renderMessages({ follow: !anchor && b.openAtEnd, anchor });
+      if (anchor) {
+        restoreScrollAnchor(anchor);
+        if (saved) { S.newCount = b.savedNewCount || 0; updateJump(); }
+      } else if (hadSaved && S.pinned && b.type !== 'free') {
+        catchUpBuffer(b);
+      }
       renderNicklist();
       renderHeader();
     }
@@ -104,8 +145,17 @@ function ensureLoaded(b) {
 
 function onBuffersLoaded(list) {
   const prevByName = new Map([...S.buffers.values()].map(b => [b.name, b]));
-  const prevActive = S.active && S.buffers.get(S.active)?.name;
-  const wasAtBottom = !!prevActive && S.pinned;
+  const prevActiveBuf = S.active && S.buffers.get(S.active);
+  const prevActive = prevActiveBuf?.name;
+  const hadPendingSaved = !!(prevActiveBuf?.lazy && prevActiveBuf?.savedAnchor);
+  const wasAtBottom = !!prevActive && S.pinned && !hadPendingSaved;
+  if (prevActiveBuf && !wasAtBottom && !hadPendingSaved && prevActiveBuf.type !== 'free') {
+    const anchor = captureScrollAnchor();
+    if (anchor) {
+      prevActiveBuf.savedAnchor = anchor;
+      prevActiveBuf.savedNewCount = S.newCount;
+    }
+  }
   S.buffers.clear();
   for (const raw of list) {
     const b = makeBuffer(raw, prevByName.get(raw.name));
@@ -156,6 +206,7 @@ async function syncHotlist() {
     let changed = false;
     for (const b of S.buffers.values()) {
       if (!unread(b)) continue;
+      if (b.id === S.active && (!S.pinned || b.savedAnchor) && b.type !== 'free') continue;
       const counts = remote.get(b.id) || [0, 0, 0, 0];
       // Compare totals, since WeeChat can file a message under a lower level.
       if (total(counts) >= total(b.activityCounts)) continue;
@@ -494,7 +545,7 @@ function handleEvent(msg) {
       updateBufferFields(b, body || {});
       b.lines = []; b.hasMore = false; b.fetched = 0; b.scriptSelY = null;
       b.channelSelY = null;
-      b.lastReadId = null; b.firstLineUnread = false;
+      b.lastReadId = null; b.firstLineUnread = false; clearSavedAnchor(b);
       if (b.id === S.active) renderMessages();
       break;
     }
@@ -619,15 +670,21 @@ function onLineAdded(bid, line) {
   if (b.linesCount != null) b.linesCount++;
   if (b.linesFiltered != null && line.displayed === false) b.linesFiltered++;
   b.lines.push(line);
-  if (b.lines.length > MAX_LINES) { b.lines.splice(0, b.lines.length - MAX_LINES); b.hasMore = true; }
+  if (b.lines.length > MAX_LINES) {
+    b.lines.splice(0, b.lines.length - MAX_LINES);
+    b.hasMore = true;
+    if (b.savedAnchor && !validSavedAnchor(b)) clearSavedAnchor(b);
+  }
   const isActive = b.id === S.active;
-  const seen = isActive && !document.hidden;
+  const following = isActive && (S.pinned || b.type === 'free') && !b.savedAnchor;
+  const seen = following && !document.hidden;
   const visible = line.displayed !== false;
   const tags = line.tags || [];
   const self = tags.includes('self_msg');
   const lvl = notifyLevel(b);
   const priority = line.highlight && line.notify_level >= 0 ? 3 : line.notify_level;
   const mention = visible && !self && lvl != null && lvl !== 'none' && priority >= 2;
+  if ((!isActive || b.lazy) && b.savedAnchor && isVisibleLine(b, line)) b.savedNewCount = (b.savedNewCount || 0) + 1;
   if (!seen && visible && !self && Number.isInteger(priority) && priority >= 0 && priority <= 3) {
     b.activityCounts[priority]++;
     updateActivityCounts(b);

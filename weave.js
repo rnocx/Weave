@@ -1083,7 +1083,7 @@ function makeBuffer(raw, prev) {
     lastReadId: null, firstLineUnread: false, linesCount: null, linesFiltered: null,
     draft: '', filterBusy: false, filterEnabled: null, filterReadPromise: null, filterRefreshNeeded: false, filterRefreshPromise: null,
     fetched: 0, hasMore: false, loadingMore: false, renderCount: RENDER_WINDOW, renderStart: 0,
-    lazy: true, loading: null, openAtEnd: false,
+    lazy: true, loading: null, openAtEnd: false, savedAnchor: null, savedNewCount: 0,
   };
   updateBufferFields(b, raw);
   if (Array.isArray(raw.lines)) {
@@ -1098,11 +1098,44 @@ function makeBuffer(raw, prev) {
   b.draft = drafts[b.name] || '';
   if (prev) {
     b.draft = prev.draft;
+    b.savedAnchor = prev.savedAnchor || null;
+    b.savedNewCount = prev.savedNewCount || 0;
     if (raw.last_read_line_id === undefined && raw.first_line_not_read === undefined) {
       b.lastReadId = prev.lastReadId; b.firstLineUnread = prev.firstLineUnread;
     }
   }
   return b;
+}
+
+function clearSavedAnchor(b) {
+  if (!b) return;
+  b.savedAnchor = null;
+  b.savedNewCount = 0;
+}
+
+function validSavedAnchor(b) {
+  const a = b?.savedAnchor;
+  if (!a || b.type === 'free') return null;
+  return b.lines.some(l => String(l.id) === a.id && shownLine(b, l)) ? a : null;
+}
+
+function advanceReadMarker(b) {
+  const last = b?.lines[b.lines.length - 1];
+  if (last) { b.lastReadId = last.id; b.firstLineUnread = false; }
+  return last;
+}
+
+function catchUpBuffer(b) {
+  if (!b) return;
+  const hadUnread = !!(b.savedAnchor || b.unread || b.mentions);
+  clearSavedAnchor(b);
+  if (hadUnread) {
+    markRead(b);
+    advanceReadMarker(b);
+    renderSidebar();
+    updateTitle();
+    if (settings.syncRead && S.connected) { sendInput(b, '/buffer set hotlist -1'); sendInput(b, '/buffer set unread'); }
+  }
 }
 
 function updateBufferFields(b, raw) {
@@ -1168,9 +1201,17 @@ function ensureLoaded(b) {
     if (b.filterRefreshNeeded) refreshBufferFilterHistory(b).catch(() => {});
     if (b.id === S.active) {
       refreshSearchHits(b);
-      const anchor = captureScrollAnchor();
-      renderMessages({ follow: b.openAtEnd, anchor });
-      restoreScrollAnchor(anchor);
+      const hadSaved = !!b.savedAnchor;
+      const saved = validSavedAnchor(b);
+      if (hadSaved && !saved) clearSavedAnchor(b);
+      const anchor = saved || captureScrollAnchor();
+      renderMessages({ follow: !anchor && b.openAtEnd, anchor });
+      if (anchor) {
+        restoreScrollAnchor(anchor);
+        if (saved) { S.newCount = b.savedNewCount || 0; updateJump(); }
+      } else if (hadSaved && S.pinned && b.type !== 'free') {
+        catchUpBuffer(b);
+      }
       renderNicklist();
       renderHeader();
     }
@@ -1180,8 +1221,17 @@ function ensureLoaded(b) {
 
 function onBuffersLoaded(list) {
   const prevByName = new Map([...S.buffers.values()].map(b => [b.name, b]));
-  const prevActive = S.active && S.buffers.get(S.active)?.name;
-  const wasAtBottom = !!prevActive && S.pinned;
+  const prevActiveBuf = S.active && S.buffers.get(S.active);
+  const prevActive = prevActiveBuf?.name;
+  const hadPendingSaved = !!(prevActiveBuf?.lazy && prevActiveBuf?.savedAnchor);
+  const wasAtBottom = !!prevActive && S.pinned && !hadPendingSaved;
+  if (prevActiveBuf && !wasAtBottom && !hadPendingSaved && prevActiveBuf.type !== 'free') {
+    const anchor = captureScrollAnchor();
+    if (anchor) {
+      prevActiveBuf.savedAnchor = anchor;
+      prevActiveBuf.savedNewCount = S.newCount;
+    }
+  }
   S.buffers.clear();
   for (const raw of list) {
     const b = makeBuffer(raw, prevByName.get(raw.name));
@@ -1232,6 +1282,7 @@ async function syncHotlist() {
     let changed = false;
     for (const b of S.buffers.values()) {
       if (!unread(b)) continue;
+      if (b.id === S.active && (!S.pinned || b.savedAnchor) && b.type !== 'free') continue;
       const counts = remote.get(b.id) || [0, 0, 0, 0];
       // Compare totals, since WeeChat can file a message under a lower level.
       if (total(counts) >= total(b.activityCounts)) continue;
@@ -1570,7 +1621,7 @@ function handleEvent(msg) {
       updateBufferFields(b, body || {});
       b.lines = []; b.hasMore = false; b.fetched = 0; b.scriptSelY = null;
       b.channelSelY = null;
-      b.lastReadId = null; b.firstLineUnread = false;
+      b.lastReadId = null; b.firstLineUnread = false; clearSavedAnchor(b);
       if (b.id === S.active) renderMessages();
       break;
     }
@@ -1695,15 +1746,21 @@ function onLineAdded(bid, line) {
   if (b.linesCount != null) b.linesCount++;
   if (b.linesFiltered != null && line.displayed === false) b.linesFiltered++;
   b.lines.push(line);
-  if (b.lines.length > MAX_LINES) { b.lines.splice(0, b.lines.length - MAX_LINES); b.hasMore = true; }
+  if (b.lines.length > MAX_LINES) {
+    b.lines.splice(0, b.lines.length - MAX_LINES);
+    b.hasMore = true;
+    if (b.savedAnchor && !validSavedAnchor(b)) clearSavedAnchor(b);
+  }
   const isActive = b.id === S.active;
-  const seen = isActive && !document.hidden;
+  const following = isActive && (S.pinned || b.type === 'free') && !b.savedAnchor;
+  const seen = following && !document.hidden;
   const visible = line.displayed !== false;
   const tags = line.tags || [];
   const self = tags.includes('self_msg');
   const lvl = notifyLevel(b);
   const priority = line.highlight && line.notify_level >= 0 ? 3 : line.notify_level;
   const mention = visible && !self && lvl != null && lvl !== 'none' && priority >= 2;
+  if ((!isActive || b.lazy) && b.savedAnchor && isVisibleLine(b, line)) b.savedNewCount = (b.savedNewCount || 0) + 1;
   if (!seen && visible && !self && Number.isInteger(priority) && priority >= 0 && priority <= 3) {
     b.activityCounts[priority]++;
     updateActivityCounts(b);
@@ -1768,15 +1825,26 @@ function activate(id, { force = false, follow = false } = {}) {
   if (prev && prev.id !== id) {
     saveDraft(prev, $('#input').value);
     stopTyping();
-    const lastLine = prev.lines[prev.lines.length - 1];
-    if (lastLine) { prev.lastReadId = lastLine.id; prev.firstLineUnread = false; }
-    if (settings.syncRead && S.connected) sendInput(prev, '/buffer set unread');
+    if (!(prev.lazy && prev.savedAnchor)) {
+      const anchor = !S.pinned && prev.type !== 'free' ? captureScrollAnchor() : null;
+      if (anchor) {
+        prev.savedAnchor = anchor;
+        prev.savedNewCount = S.newCount;
+      } else {
+        clearSavedAnchor(prev);
+        advanceReadMarker(prev);
+        if (settings.syncRead && S.connected) sendInput(prev, '/buffer set unread');
+      }
+    }
   }
   closeSearch({ render: false });   // search belongs to the buffer being left
   S.active = id;
-  b.renderCount = RENDER_WINDOW;
+  const saved = !follow ? validSavedAnchor(b) : null;
+  const keepPendingSaved = !saved && !follow && !!b.savedAnchor && b.lazy;
+  if (!saved && !keepPendingSaved) clearSavedAnchor(b);
+  if (!saved) b.renderCount = RENDER_WINDOW;
   store.set('lastBuffer', b.name);
-  markRead(b);
+  if (!saved && !keepPendingSaved) markRead(b);
   closeNotifications(b);
   S.comp = null;
   cancelPasteConfirm();
@@ -1785,7 +1853,14 @@ function activate(id, { force = false, follow = false } = {}) {
   autosize();
   renderHeader();
   b.openAtEnd = follow || !settings.openAtMarker;   // ensureLoaded() renders again with this
-  renderMessages({ follow: b.openAtEnd });
+  if (saved) {
+    renderMessages({ follow: false, anchor: saved });
+    restoreScrollAnchor(saved);
+    S.newCount = b.savedNewCount || 0;
+    updateJump();
+  } else {
+    renderMessages({ follow: b.openAtEnd });
+  }
   renderNicklist();
   renderComposer();
   renderSidebar();
@@ -1797,8 +1872,8 @@ function activate(id, { force = false, follow = false } = {}) {
     readOperatorStatus(b);
     if (b.filterRefreshNeeded && !b.lazy) refreshBufferFilterHistory(b).catch(() => {});
     readBufferFilterState(b);
-    if (settings.syncRead) sendInput(b, '/buffer set hotlist -1');
-    if (settings.syncCurrent) sendInput(b, '/buffer ' + b.name);
+    if (settings.syncRead && !saved && !keepPendingSaved) sendInput(b, '/buffer set hotlist -1');
+    if (settings.syncCurrent && !saved && !keepPendingSaved) sendInput(b, '/buffer ' + b.name);
   }
   if (!matchMedia('(hover: none)').matches) $('#input').focus({ preventScroll: true });
 }
@@ -1937,11 +2012,15 @@ function moveNetwork(key, dir) {
 function markRead(b) {
   b.activityCounts = [0, 0, 0, 0];
   b.unread = 0; b.mentions = 0;
-  const last = b.lines[b.lines.length - 1];
-  if (last && b.id !== S.active) { b.lastReadId = last.id; b.firstLineUnread = false; }
+  if (b.id !== S.active) {
+    clearSavedAnchor(b);
+    advanceReadMarker(b);
+  }
 }
 function markBufferRead(b) {
   markRead(b);
+  clearSavedAnchor(b);
+  advanceReadMarker(b);
   renderSidebar(); updateTitle();
   if (settings.syncRead && S.connected) { sendInput(b, '/buffer set hotlist -1'); sendInput(b, '/buffer set unread'); }
 }
@@ -1950,6 +2029,8 @@ function markAllRead() {
   for (const b of S.buffers.values()) {
     if (b.unread || b.mentions) n++;
     markRead(b);
+    clearSavedAnchor(b);
+    advanceReadMarker(b);
   }
   renderSidebar(); updateTitle();
   // Two commands cover every buffer: clear WeeChat's hotlist and move all read markers.
@@ -2413,8 +2494,10 @@ function appendLine(l) {
   if (isHit) { markRow(box.lastElementChild, S.search.q); updateSearchUI(); }
   // Keep the DOM bounded on busy buffers: re-window once it has grown well
   // past the render window (only while following the bottom).
-  if ((S.pinned || atBottom) && box.childElementCount > b.renderCount * 1.6 + 50) { renderMessages({ follow: true }); return; }
-  if (S.pinned || atBottom) { box.scrollTop = box.scrollHeight; S.pinned = true; }
+  const canFollow = S.pinned || (atBottom && (!b.savedAnchor || b.lazy));
+  const canCatchUp = !b.lazy && !document.hidden;
+  if (canFollow && box.childElementCount > b.renderCount * 1.6 + 50) { if (canCatchUp) catchUpBuffer(b); renderMessages({ follow: true }); return; }
+  if (canFollow) { box.scrollTop = box.scrollHeight; S.pinned = true; if (canCatchUp) catchUpBuffer(b); }
   else { S.newCount++; updateJump(); }
 }
 
@@ -4107,6 +4190,8 @@ function scrollToBottom() {
   const box = $('#msgs');
   box.scrollTop = box.scrollHeight;
   S.pinned = true; S.newCount = 0;
+  const b = activeBuf();
+  if (b && !b.lazy) catchUpBuffer(b);
   updateJump();
 }
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -5732,7 +5817,11 @@ function init() {
   const box = $('#msgs');
   box.addEventListener('scroll', () => {
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-    if (atBottom !== S.pinned) { S.pinned = atBottom; if (atBottom) S.newCount = 0; updateJump(); }
+    if (atBottom !== S.pinned) {
+      S.pinned = atBottom;
+      if (atBottom) { S.newCount = 0; const b = activeBuf(); if (b && !b.lazy && b.type !== 'free') catchUpBuffer(b); }
+      updateJump();
+    }
     if (box.scrollTop < 120) { const b = activeBuf(); if (b && (b.renderStart > 0 || b.hasMore) && !b.loadingMore) loadOlder(); }
   }, { passive: true });
   new ResizeObserver(() => { if (S.pinned && activeBuf()?.type !== 'free') box.scrollTop = box.scrollHeight; }).observe(box);
@@ -6047,15 +6136,16 @@ function init() {
     const b = activeBuf();
     if (!b) return;
     if (document.hidden) {
-      const last = b.lines[b.lines.length - 1];
-      S.awayMarker = !!last;
-      if (last) { b.lastReadId = last.id; b.firstLineUnread = false; }
+      if (S.pinned && !b.savedAnchor) S.awayMarker = !!advanceReadMarker(b);
+      else S.awayMarker = false;
     } else {
       S.awayMarker = false;
-      markRead(b);
-      closeNotifications(b);
-      renderSidebar(); updateTitle();
-      markReadSoon(b);
+      if ((S.pinned && !b.savedAnchor) || b.type === 'free') {
+        markRead(b);
+        closeNotifications(b);
+        renderSidebar(); updateTitle();
+        markReadSoon(b);
+      }
     }
   });
   window.addEventListener('online', checkConnection);

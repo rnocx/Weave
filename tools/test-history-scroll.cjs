@@ -117,6 +117,111 @@ async function checkHiddenTopRow(page) {
   assert.ok(Math.abs(after.offset) <= 2, `next message is ${after.offset}px from the top`);
 }
 
+async function checkSavedScrollback(page) {
+  await setUp(page);
+  for (const openAtMarker of [true, false]) {
+    const result = await page.evaluate(async openAtMarker => {
+      const t = scrollTest;
+      const sent = [];
+      const origSend = sendInput;
+      sendInput = (b, cmd) => sent.push(`${b.id}:${cmd}`);
+      try {
+        Object.assign(settings, { openAtMarker, syncRead: true });
+        const a = makeBuffer(t.raw(t.lines(1, 200)));
+        const b = makeBuffer({ ...t.raw(t.lines(1, 50)), id: 'other', number: 2, name: 'test.#other', short_name: '#other' });
+        a.lazy = b.lazy = false;
+        S.buffers.clear();
+        S.buffers.set(a.id, a); S.buffers.set(b.id, b);
+        S.active = a.id; S.connected = true;
+        showScreen('chat'); renderHeader(); renderMessages();
+        t.read(80);
+        await t.wait();
+        const before = t.top();
+        const prevRead = a.lastReadId;
+
+        // Switch away while scrolled up, let new messages arrive, and come back.
+        activate(b.id);
+        const sentOnLeave = sent.slice();
+        for (let id = 201; id <= 215; id++) handleEvent({ event_name: 'buffer_line_added', buffer_id: a.id, body: t.line(id) });
+        const afterLeave = a.lastReadId;
+        sent.length = 0;
+        activate(a.id);
+        await t.wait();
+        const returned = t.top();
+        const returnedPinned = S.pinned;
+        const returnedNewCount = S.newCount;
+        const jumpText = document.querySelector('#jump span').textContent;
+        const sentOnReturn = sent.slice();
+
+        // Jumping to bottom clears the saved anchor; switching away and back follows openAtMarker.
+        scrollToBottom();
+        activate(b.id);
+        handleEvent({ event_name: 'buffer_line_added', buffer_id: a.id, body: t.line(216) });
+        activate(a.id);
+        await t.wait();
+        const box = document.querySelector('#msgs');
+        const atBottomAfterCatchUp = box.scrollHeight - box.scrollTop - box.clientHeight < 2;
+
+        // markAllRead clears savedAnchor on inactive buffers (same path as syncHotlist).
+        t.read(80);
+        await t.wait();
+        activate(b.id);
+        markAllRead();
+        const clearedByMarkAll = a.savedAnchor === null;
+
+        // Reconnect while lazy with a live line arriving before ensureLoaded resolves.
+        const history = t.lines(1, 200);
+        let reply;
+        const origReq = request;
+        request = (method, url) => url.includes('&nicks=true') ? new Promise(resolve => { reply = resolve; }) : Promise.resolve({ body: null });
+        try {
+          activate(a.id);
+          t.read(80);
+          await t.wait();
+          const savedBeforeReconnect = t.top();
+          onBuffersLoaded([{ ...t.raw(history.slice(-30)), last_read_line_id: 190 }]);
+          await t.wait();
+          handleEvent({ event_name: 'buffer_line_added', buffer_id: a.id, body: t.line(201) });
+          await t.wait();
+          reply({ body: { ...t.raw(history), last_read_line_id: 190 } });
+          await S.buffers.get(a.id).loading;
+          await t.wait();
+          const afterReconnect = t.top();
+          const afterReconnectNewCount = S.newCount;
+          return {
+            before, returned, returnedPinned, returnedNewCount, jumpText,
+            readUnchanged: afterLeave === prevRead,
+            noUnreadSentOnLeave: !sentOnLeave.includes('re:/buffer set unread'),
+            noHotlistClearedOnReturn: !sentOnReturn.includes('re:/buffer set hotlist -1'),
+            atBottomAfterCatchUp,
+            clearedByMarkAll,
+            savedBeforeReconnect,
+            afterReconnect,
+            afterReconnectPinned: S.pinned,
+            afterReconnectNewCount,
+          };
+        } finally { request = origReq; }
+      } finally {
+        sendInput = origSend;
+        settings.syncRead = false;
+      }
+    }, openAtMarker);
+    assert.equal(result.readUnchanged, true, `openAtMarker=${openAtMarker}: leaving mid-scrollback must not advance lastReadId`);
+    assert.equal(result.noUnreadSentOnLeave, true, `openAtMarker=${openAtMarker}: leaving mid-scrollback must not send /buffer set unread`);
+    assert.equal(result.noHotlistClearedOnReturn, true, `openAtMarker=${openAtMarker}: returning mid-scrollback must not clear hotlist`);
+    assert.equal(result.returned.id, result.before.id, `openAtMarker=${openAtMarker}: returning mid-scrollback must keep the visible message`);
+    assert.ok(Math.abs(result.returned.offset - result.before.offset) <= 2, `scrollback moved by ${result.returned.offset - result.before.offset}px`);
+    assert.equal(result.returnedPinned, false, `openAtMarker=${openAtMarker}: returning mid-scrollback must stay unpinned`);
+    assert.equal(result.returnedNewCount, 15, `openAtMarker=${openAtMarker}: expected 15 new messages on return`);
+    assert.equal(result.jumpText, '15 new messages');
+    if (!openAtMarker) assert.equal(result.atBottomAfterCatchUp, true, 'after catching up with openAtMarker=false, re-entry opens at latest');
+    assert.equal(result.clearedByMarkAll, true, 'markAllRead must clear savedAnchor');
+    assert.equal(result.afterReconnect.id, result.savedBeforeReconnect.id, 'live line during lazy reconnect must not wipe savedAnchor');
+    assert.equal(result.afterReconnectPinned, false, 'reconnect mid-scrollback must stay unpinned');
+    assert.equal(result.afterReconnectNewCount, 1, 'live line during lazy reconnect must be counted in jump pill');
+  }
+}
+
 // Long new messages must not end up taller than the space scrolled for them.
 async function checkLongLiveLines(page) {
   await setUp(page);
@@ -327,6 +432,7 @@ async function run(engine) {
     await checkReconnect(page);
     await checkRenderWindow(page);
     await checkHiddenTopRow(page);
+    await checkSavedScrollback(page);
 
     // Check the desktop layout too, after it has had time to settle.
     {

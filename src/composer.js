@@ -283,5 +283,7 @@ function scrollToBottom() {
   const box = $('#msgs');
   box.scrollTop = box.scrollHeight;
   S.pinned = true; S.newCount = 0;
+  const b = activeBuf();
+  if (b && !b.lazy) catchUpBuffer(b);
   updateJump();
 }

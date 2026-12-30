@@ -299,8 +299,10 @@ function appendLine(l) {
   if (isHit) { markRow(box.lastElementChild, S.search.q); updateSearchUI(); }
   // Keep the DOM bounded on busy buffers: re-window once it has grown well
   // past the render window (only while following the bottom).
-  if ((S.pinned || atBottom) && box.childElementCount > b.renderCount * 1.6 + 50) { renderMessages({ follow: true }); return; }
-  if (S.pinned || atBottom) { box.scrollTop = box.scrollHeight; S.pinned = true; }
+  const canFollow = S.pinned || (atBottom && (!b.savedAnchor || b.lazy));
+  const canCatchUp = !b.lazy && !document.hidden;
+  if (canFollow && box.childElementCount > b.renderCount * 1.6 + 50) { if (canCatchUp) catchUpBuffer(b); renderMessages({ follow: true }); return; }
+  if (canFollow) { box.scrollTop = box.scrollHeight; S.pinned = true; if (canCatchUp) catchUpBuffer(b); }
   else { S.newCount++; updateJump(); }
 }
 

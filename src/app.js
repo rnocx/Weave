@@ -368,7 +368,11 @@ function init() {
   const box = $('#msgs');
   box.addEventListener('scroll', () => {
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-    if (atBottom !== S.pinned) { S.pinned = atBottom; if (atBottom) S.newCount = 0; updateJump(); }
+    if (atBottom !== S.pinned) {
+      S.pinned = atBottom;
+      if (atBottom) { S.newCount = 0; const b = activeBuf(); if (b && !b.lazy && b.type !== 'free') catchUpBuffer(b); }
+      updateJump();
+    }
     if (box.scrollTop < 120) { const b = activeBuf(); if (b && (b.renderStart > 0 || b.hasMore) && !b.loadingMore) loadOlder(); }
   }, { passive: true });
   new ResizeObserver(() => { if (S.pinned && activeBuf()?.type !== 'free') box.scrollTop = box.scrollHeight; }).observe(box);
@@ -683,15 +687,16 @@ function init() {
     const b = activeBuf();
     if (!b) return;
     if (document.hidden) {
-      const last = b.lines[b.lines.length - 1];
-      S.awayMarker = !!last;
-      if (last) { b.lastReadId = last.id; b.firstLineUnread = false; }
+      if (S.pinned && !b.savedAnchor) S.awayMarker = !!advanceReadMarker(b);
+      else S.awayMarker = false;
     } else {
       S.awayMarker = false;
-      markRead(b);
-      closeNotifications(b);
-      renderSidebar(); updateTitle();
-      markReadSoon(b);
+      if ((S.pinned && !b.savedAnchor) || b.type === 'free') {
+        markRead(b);
+        closeNotifications(b);
+        renderSidebar(); updateTitle();
+        markReadSoon(b);
+      }
     }
   });
   window.addEventListener('online', checkConnection);
