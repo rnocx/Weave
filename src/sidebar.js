@@ -9,15 +9,26 @@ function activate(id, { force = false, follow = false } = {}) {
   if (prev && prev.id !== id) {
     saveDraft(prev, $('#input').value);
     stopTyping();
-    const lastLine = prev.lines[prev.lines.length - 1];
-    if (lastLine) { prev.lastReadId = lastLine.id; prev.firstLineUnread = false; }
-    if (settings.syncRead && S.connected) sendInput(prev, '/buffer set unread');
+    if (!(prev.lazy && prev.savedAnchor)) {
+      const anchor = !S.pinned && prev.type !== 'free' ? captureScrollAnchor() : null;
+      if (anchor) {
+        prev.savedAnchor = anchor;
+        prev.savedNewCount = S.newCount;
+      } else {
+        clearSavedAnchor(prev);
+        advanceReadMarker(prev);
+        if (settings.syncRead && S.connected) sendInput(prev, '/buffer set unread');
+      }
+    }
   }
   closeSearch({ render: false });   // search belongs to the buffer being left
   S.active = id;
-  b.renderCount = RENDER_WINDOW;
+  const saved = !follow ? validSavedAnchor(b) : null;
+  const keepPendingSaved = !saved && !follow && !!b.savedAnchor && b.lazy;
+  if (!saved && !keepPendingSaved) clearSavedAnchor(b);
+  if (!saved) b.renderCount = RENDER_WINDOW;
   store.set('lastBuffer', b.name);
-  markRead(b);
+  if (!saved && !keepPendingSaved) markRead(b);
   closeNotifications(b);
   S.comp = null;
   cancelPasteConfirm();
@@ -26,7 +37,14 @@ function activate(id, { force = false, follow = false } = {}) {
   autosize();
   renderHeader();
   b.openAtEnd = follow || !settings.openAtMarker;   // ensureLoaded() renders again with this
-  renderMessages({ follow: b.openAtEnd });
+  if (saved) {
+    renderMessages({ follow: false, anchor: saved });
+    restoreScrollAnchor(saved);
+    S.newCount = b.savedNewCount || 0;
+    updateJump();
+  } else {
+    renderMessages({ follow: b.openAtEnd });
+  }
   renderNicklist();
   renderComposer();
   renderSidebar();
@@ -38,8 +56,8 @@ function activate(id, { force = false, follow = false } = {}) {
     readOperatorStatus(b);
     if (b.filterRefreshNeeded && !b.lazy) refreshBufferFilterHistory(b).catch(() => {});
     readBufferFilterState(b);
-    if (settings.syncRead) sendInput(b, '/buffer set hotlist -1');
-    if (settings.syncCurrent) sendInput(b, '/buffer ' + b.name);
+    if (settings.syncRead && !saved && !keepPendingSaved) sendInput(b, '/buffer set hotlist -1');
+    if (settings.syncCurrent && !saved && !keepPendingSaved) sendInput(b, '/buffer ' + b.name);
   }
   if (!matchMedia('(hover: none)').matches) $('#input').focus({ preventScroll: true });
 }
@@ -178,11 +196,15 @@ function moveNetwork(key, dir) {
 function markRead(b) {
   b.activityCounts = [0, 0, 0, 0];
   b.unread = 0; b.mentions = 0;
-  const last = b.lines[b.lines.length - 1];
-  if (last && b.id !== S.active) { b.lastReadId = last.id; b.firstLineUnread = false; }
+  if (b.id !== S.active) {
+    clearSavedAnchor(b);
+    advanceReadMarker(b);
+  }
 }
 function markBufferRead(b) {
   markRead(b);
+  clearSavedAnchor(b);
+  advanceReadMarker(b);
   renderSidebar(); updateTitle();
   if (settings.syncRead && S.connected) { sendInput(b, '/buffer set hotlist -1'); sendInput(b, '/buffer set unread'); }
 }
@@ -191,6 +213,8 @@ function markAllRead() {
   for (const b of S.buffers.values()) {
     if (b.unread || b.mentions) n++;
     markRead(b);
+    clearSavedAnchor(b);
+    advanceReadMarker(b);
   }
   renderSidebar(); updateTitle();
   // Two commands cover every buffer: clear WeeChat's hotlist and move all read markers.
